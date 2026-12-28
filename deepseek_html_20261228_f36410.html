@@ -1,0 +1,1886 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>⚽ Math Football — Both Players Play!</title>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; }
+  body {
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    background: #06210f; color: #fff;
+    user-select: none; -webkit-user-select: none; touch-action: none;
+  }
+  #app {
+    width: 100vw; height: 100vh; height: 100dvh;
+    background: repeating-linear-gradient(90deg, #1a6b34 0 60px, #17602f 60px 120px);
+    padding: clamp(8px, 1.2vw, 20px);
+    display: flex; flex-direction: column;
+    overflow: hidden; position: relative;
+  }
+  #btn-fullscreen {
+    position: absolute; top: clamp(10px, 1.5vw, 20px); right: clamp(10px, 1.5vw, 20px);
+    z-index: 50; background: rgba(0,0,0,.5); color: #fff;
+    border: 2px solid rgba(255,255,255,.35); border-radius: 10px;
+    padding: 6px 10px; font-size: 1rem; cursor: pointer;
+  }
+  .screen { display: none; flex-direction: column; flex: 1; min-height: 0; }
+  .screen.active { display: flex; animation: fade .3s ease; }
+  @keyframes fade {
+    from { opacity: 0; transform: translateY(8px); }
+    to   { opacity: 1; transform: none; }
+  }
+  .screen.center { justify-content: center; align-items: center; text-align: center; }
+  h1 { font-size: clamp(1.8rem, 4vw, 3rem); margin-bottom: clamp(8px, 1.5vh, 16px); }
+  p { font-size: clamp(.95rem, 1.6vw, 1.15rem); opacity: .92; line-height: 1.6; max-width: 580px; }
+  button {
+    cursor: pointer; border: none; font-family: inherit; font-weight: 700;
+    border-radius: 12px; transition: transform .08s, background .15s;
+  }
+  button:active { transform: scale(.96); }
+  .menu-cards {
+    display: grid; grid-template-columns: 1fr 1fr;
+    gap: clamp(10px, 2vw, 20px); width: 100%; max-width: 680px;
+    margin-top: clamp(16px, 2.5vh, 28px);
+  }
+  @media (max-width: 560px) { .menu-cards { grid-template-columns: 1fr; } }
+  .menu-card {
+    background: rgba(0,0,0,.38);
+    border: 2px solid rgba(255,255,255,.18);
+    border-radius: 16px; padding: clamp(16px, 2.2vw, 24px);
+    display: flex; flex-direction: column; gap: 10px;
+    text-align: left; transition: transform .12s, border-color .2s;
+  }
+  .menu-card h2 { font-size: clamp(1.05rem, 2vw, 1.35rem); display: flex; align-items: center; gap: 8px; }
+  .menu-card .desc { font-size: clamp(.8rem, 1.3vw, .95rem); opacity: .85; line-height: 1.45; flex: 1; }
+  .card-btn {
+    width: 100%; padding: 14px 16px;
+    font-size: clamp(.9rem, 1.5vw, 1.05rem);
+    border-radius: 12px; letter-spacing: 1px; text-align: center; margin-top: 6px;
+  }
+  .card-btn.solo { background: #2ecc71; color: #06210f; box-shadow: 0 4px 0 #1f9d55; }
+  .card-btn.online { background: linear-gradient(135deg, #9b59b6, #8e44ad); color: #fff; box-shadow: 0 4px 0 #6c3483; }
+
+  #online-modal {
+    position: fixed; inset: 0;
+    background: rgba(3,12,8,.78); backdrop-filter: blur(6px);
+    display: none; align-items: center; justify-content: center;
+    z-index: 200; padding: 16px;
+  }
+  #online-modal.show { display: flex; }
+  .modal-box {
+    width: 100%; max-width: 460px;
+    background: #131b2e; border: 2px solid #2b3757;
+    border-radius: 18px; padding: 22px;
+    box-shadow: 0 24px 60px rgba(0,0,0,.8);
+    color: #e8ecf8; position: relative; text-align: left;
+  }
+  .modal-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+  .modal-header h3 { font-size: 1.15rem; display: flex; align-items: center; gap: 8px; color: #fff; }
+  .modal-close { background: transparent; color: #9aa5c4; font-size: 1.4rem; padding: 2px 8px; line-height: 1; }
+  .modal-sub { font-size: .88rem; color: #a9b4d0; margin-bottom: 16px; line-height: 1.4; }
+  .btn-create-room {
+    width: 100%; background: linear-gradient(135deg, #b06ef7, #9b51e0);
+    color: #fff; padding: 14px; font-size: 1rem;
+    border-radius: 12px; margin-bottom: 12px; box-shadow: 0 4px 0 #6c3483;
+  }
+  .join-row { display: flex; gap: 10px; }
+  .join-row input {
+    flex: 1; background: #1b253e; border: 2px solid #31406a; border-radius: 10px;
+    padding: 12px 14px; color: #fff; font-size: 1.05rem; font-weight: 800;
+    letter-spacing: 4px; text-transform: uppercase; text-align: center;
+    outline: none; font-family: inherit;
+  }
+  .btn-join {
+    background: #2ecc71; color: #06210f; padding: 12px 22px; font-size: 1rem;
+    border-radius: 10px; box-shadow: 0 4px 0 #1f9d55; min-width: 88px;
+  }
+  .room-status {
+    margin-top: 14px; padding: 10px 12px;
+    background: rgba(155,89,182,.16);
+    border: 1px solid rgba(176,110,247,.45);
+    border-radius: 10px; font-size: .9rem; color: #e2d1f7;
+    display: none; text-align: center; line-height: 1.5;
+  }
+  .room-status.show { display: block; }
+  .room-status.error { background: rgba(239,83,80,.16); border-color: rgba(239,83,80,.55); color: #ffb4b0; }
+  .room-status.success { background: rgba(67,160,71,.16); border-color: rgba(102,187,106,.55); color: #a5d6a7; }
+  .room-code-display { font-size: 1.8rem; font-weight: 900; letter-spacing: 8px; color: #ffd54f; margin: 6px 0; }
+  .conn-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #666; margin-right: 6px; vertical-align: middle; }
+  .conn-dot.on { background: #4caf50; box-shadow: 0 0 8px #4caf50; }
+  .conn-dot.wait { background: #ffb300; animation: pulse 1s infinite; }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .4; } }
+  .retry-row { display: flex; gap: 8px; margin-top: 10px; }
+  .retry-row button { flex: 1; padding: 10px; font-size: .85rem; border-radius: 10px; }
+  .btn-retry { background: #ffd54f; color: #06210f; box-shadow: 0 3px 0 #c8a62d; }
+  .btn-cancel { background: rgba(255,255,255,.15); color: #fff; border: 2px solid rgba(255,255,255,.3); }
+  .modal-footer {
+    margin-top: 16px; padding-top: 12px; border-top: 1px solid #263250;
+    font-size: .72rem; color: #7f8ca8; line-height: 1.45;
+  }
+
+  /* Connection badge in quiz/match */
+  .conn-badge {
+    position: fixed; top: 8px; left: 50%; transform: translateX(-50%);
+    padding: 4px 12px; font-size: .7rem; font-weight: 700;
+    background: rgba(0,0,0,.65); border-radius: 999px;
+    display: none; z-index: 90;
+    color: #a5d6a7; border: 1px solid #66bb6a;
+  }
+  .conn-badge.show { display: block; }
+  .conn-badge .dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #4caf50; margin-right: 5px; }
+
+  .phase-tag {
+    text-align: center; font-size: clamp(.7rem, 1.2vw, .85rem);
+    letter-spacing: 2px; text-transform: uppercase;
+    color: #ffd54f; margin-bottom: clamp(4px, .8vh, 10px); flex-shrink: 0;
+  }
+  .quiz-wrap {
+    display: flex; flex-direction: column; justify-content: center;
+    flex: 1; max-width: 640px; width: 100%; margin: 0 auto; min-height: 0;
+  }
+  .hud {
+    display: flex; justify-content: space-between;
+    font-size: clamp(.85rem, 1.4vw, 1.05rem);
+    margin-bottom: clamp(6px, 1vh, 12px); flex-shrink: 0;
+  }
+  .hud b { color: #ffd54f; }
+  .question {
+    font-size: clamp(1.6rem, 4.5vw, 3rem);
+    font-weight: 800; text-align: center;
+    padding: clamp(16px, 3vh, 36px) 0;
+    background: rgba(0,0,0,.22); border-radius: 16px;
+    margin: clamp(6px, 1vh, 14px) 0; flex-shrink: 0;
+    letter-spacing: 1px;
+  }
+  .question.flash { animation: qFlash .2s ease; }
+  @keyframes qFlash {
+    0%   { transform: scale(.94); opacity: .5; }
+    100% { transform: scale(1);   opacity: 1; }
+  }
+  .answers { display: flex; flex-direction: column; gap: clamp(8px, 1.2vh, 14px); flex-shrink: 0; }
+  .answer-btn {
+    width: 100%; background: rgba(255,255,255,.16); color: #fff;
+    border: 2px solid rgba(255,255,255,.3);
+    font-size: clamp(1.1rem, 2.4vw, 1.5rem);
+    padding: clamp(12px, 2.2vh, 20px) 16px;
+  }
+  .answer-btn:disabled { cursor: default; }
+  .answer-btn.correct { background: #43a047 !important; border-color: #66bb6a !important; }
+  .answer-btn.wrong   { background: #e53935 !important; border-color: #ef5350 !important; }
+  .feedback {
+    text-align: center; font-size: clamp(1rem, 1.8vw, 1.25rem);
+    font-weight: 700; height: clamp(1.5rem, 2.5vh, 2rem);
+    margin-top: clamp(8px, 1.2vh, 14px); flex-shrink: 0;
+  }
+  .quiz-toast {
+    position: fixed; top: 14px; left: 50%;
+    transform: translateX(-50%) translateY(-8px);
+    padding: 8px 18px; border-radius: 999px;
+    font-weight: 800; font-size: clamp(.85rem, 1.5vw, 1.05rem);
+    opacity: 0; pointer-events: none; z-index: 300;
+    transition: opacity .1s ease, transform .1s ease;
+    background: rgba(0,0,0,.78); color: #fff;
+    border: 2px solid rgba(255,255,255,.25);
+  }
+  .quiz-toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  .quiz-toast.good { color: #a5d6a7; border-color: #66bb6a; }
+  .quiz-toast.bad  { color: #ef9a9a; border-color: #ef5350; }
+
+  .wait-box {
+    background: rgba(0,0,0,.4);
+    border: 2px solid rgba(255,255,255,.2);
+    border-radius: 16px; padding: 28px 24px;
+    max-width: 460px; width: 100%;
+  }
+  .wait-box h2 { color: #ffd54f; margin-bottom: 10px; font-size: 1.4rem; }
+  .wait-box p { margin: 0 auto; font-size: .95rem; }
+  .wait-box .big-score { font-size: 2.4rem; font-weight: 900; color: #ffd54f; margin: 10px 0; }
+  .wait-box .team-reward {
+    margin-top: 10px; padding: 10px;
+    background: rgba(255,215,79,.12);
+    border: 2px solid rgba(255,215,79,.4);
+    border-radius: 10px; font-size: 1.05rem;
+  }
+  .wait-box .team-reward b { color: #ffd54f; }
+  #btn-cannot-back {
+    margin-top: 16px; background: #ffd54f; color: #06210f;
+    padding: 12px 22px; box-shadow: 0 4px 0 #c8a62d; width: 100%;
+  }
+
+  #screen-match { gap: clamp(4px, .8vh, 10px); }
+  #match-hud {
+    display: grid; grid-template-columns: 1fr auto 1fr;
+    gap: 8px; align-items: center; flex-shrink: 0;
+  }
+  .hud-team {
+    display: flex; align-items: center; gap: 8px;
+    padding: 4px 10px; background: rgba(0,0,0,.4);
+    border-radius: 10px;
+  }
+  .hud-team.right { justify-content: flex-end; }
+  .hud-badge {
+    font-size: clamp(.58rem, .95vw, .78rem); font-weight: 900;
+    letter-spacing: .5px; padding: 4px 8px; border-radius: 6px;
+    background: #1565c0; color: #fff; white-space: nowrap;
+  }
+  .hud-score { font-size: clamp(1.2rem, 2.6vw, 1.8rem); font-weight: 900; color: #ffd54f; }
+  .hud-timer {
+    font-size: clamp(1rem, 2.2vw, 1.5rem); font-weight: 900;
+    color: #ffd54f; background: rgba(0,0,0,.5);
+    border-radius: 10px; padding: 4px 14px;
+    min-width: 76px; text-align: center; letter-spacing: 1px;
+  }
+  .hud-timer.urgent { color: #ff5252; animation: pulse 1s infinite; }
+  #pitch-container {
+    flex: 1; min-height: 0; display: flex;
+    justify-content: center; align-items: center; position: relative;
+  }
+  #canvas {
+    max-width: 100%; max-height: 100%; border-radius: 12px;
+    box-shadow: 0 10px 30px rgba(0,0,0,.55);
+    touch-action: none; display: block;
+  }
+  #btn-end {
+    position: absolute; top: 8px; left: 8px; z-index: 10;
+    background: rgba(0,0,0,.55); color: #fff;
+    border: 2px solid rgba(255,255,255,.3);
+    border-radius: 8px; padding: 4px 10px;
+    font-size: .72rem; font-weight: 700; letter-spacing: 1px;
+  }
+  #joystick {
+    position: absolute; left: 14px; bottom: 14px;
+    width: clamp(84px, 13vw, 120px); height: clamp(84px, 13vw, 120px);
+    border-radius: 50%; background: rgba(0,0,0,.28);
+    border: 2px solid rgba(255,255,255,.35);
+    z-index: 12; touch-action: none;
+    display: flex; align-items: center; justify-content: center;
+  }
+  #joy-knob {
+    width: 46%; height: 46%; border-radius: 50%;
+    background: rgba(255,255,255,.58);
+    border: 2px solid rgba(255,255,255,.85);
+    box-shadow: 0 4px 10px rgba(0,0,0,.45);
+    pointer-events: none; transition: transform .04s linear;
+  }
+  #goal-overlay {
+    position: absolute; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    font-size: clamp(1.6rem, 4.5vw, 3rem); font-weight: 900;
+    letter-spacing: 2px; text-shadow: 0 4px 14px rgba(0,0,0,.95);
+    opacity: 0; pointer-events: none; z-index: 5;
+    text-align: center; padding: 12px;
+  }
+  #goal-overlay.show { animation: goalPop 1.5s ease; }
+  #goal-overlay.you { color: #a5d6a7; }
+  #goal-overlay.rival { color: #ef9a9a; }
+  #goal-overlay.neutral { color: #ffd54f; }
+  @keyframes goalPop {
+    0%   { opacity: 0; transform: scale(.5); }
+    15%  { opacity: 1; transform: scale(1.15); }
+    80%  { opacity: 1; transform: scale(1); }
+    100% { opacity: 0; transform: scale(1); }
+  }
+  #break-overlay {
+    position: absolute; inset: 0;
+    display: none; align-items: center; justify-content: center;
+    background: rgba(0,0,0,.65); color: #ffd54f; z-index: 6;
+    flex-direction: column; gap: 10px;
+    font-weight: 900; text-align: center; padding: 20px;
+  }
+  #break-overlay.show { display: flex; }
+  #break-overlay .big { font-size: clamp(1.6rem, 4.5vw, 2.8rem); letter-spacing: 3px; }
+  #break-overlay .small { font-size: clamp(.95rem, 1.8vw, 1.2rem); opacity: .85; }
+  #hint {
+    text-align: center; font-size: clamp(.62rem, 1.05vw, .8rem);
+    opacity: .85; flex-shrink: 0; line-height: 1.5; padding: 0 4px;
+  }
+  #hint b { color: #ffd54f; }
+  #controls { display: flex; gap: 6px; flex-shrink: 0; }
+  #controls button {
+    flex: 1; padding: clamp(10px, 1.9vh, 18px) 4px;
+    font-size: clamp(.68rem, 1.25vw, .92rem); letter-spacing: 1px;
+  }
+  #btn-pass { background: rgba(255,255,255,.2); color: #fff; border: 2px solid rgba(255,255,255,.35); }
+  #btn-shoot { background: #ffd54f; color: #06210f; box-shadow: 0 4px 0 #c8a62d; flex: 1.3; }
+  .final-score { font-size: clamp(2.4rem, 8vw, 4.5rem); font-weight: 900; color: #ffd54f; margin: clamp(12px, 2vh, 24px) 0; }
+  .stats {
+    margin-top: 12px; font-size: clamp(.85rem, 1.4vw, 1rem);
+    opacity: .9; display: grid; grid-template-columns: auto auto;
+    gap: 6px 20px; text-align: left;
+  }
+  .stats .label { opacity: .7; }
+  .stats .val { font-weight: 700; color: #ffd54f; text-align: right; }
+  #btn-restart {
+    margin-top: clamp(14px, 2.2vh, 24px);
+    background: #ffd54f; color: #06210f;
+    font-size: clamp(1rem, 1.7vw, 1.25rem);
+    padding: clamp(12px, 2vh, 18px) clamp(26px, 5vw, 50px);
+    box-shadow: 0 6px 0 #c8a62d;
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <button id="btn-fullscreen" title="Toggle fullscreen">⛶</button>
+  <div id="quiz-toast" class="quiz-toast"></div>
+  <div id="conn-badge" class="conn-badge"><span class="dot"></span><span id="conn-text">Connected</span></div>
+
+  <section id="screen-start" class="screen center active">
+    <h1>⚽ Math Football</h1>
+    <p>Answer 5 math questions (fractions, negatives, division).<br>
+       5 correct → PSG / Real Madrid · 4 correct → Al Nassr / Chelsea · 3 correct → Barcelona / Manchester City · 1–2 correct → can't play match.</p>
+    <div class="menu-cards">
+      <div class="menu-card">
+        <h2>🎯 Solo Practice</h2>
+        <div class="desc">Answer 5 questions then play 10 minutes vs AI. Keys: F front · B behind · R right · L left · S shoot · P pass · G sprint.</div>
+        <button class="card-btn solo" id="btn-solo">START SOLO</button>
+      </div>
+      <div class="menu-card">
+        <h2>🌐 Online 1v1 · Code Room</h2>
+        <div class="desc">Both players answer the SAME 5 questions from the room code. Fast P2P via WebRTC (MQTT fallback). Both players play!</div>
+        <button class="card-btn online" id="btn-open-online">PLAY VS FRIEND</button>
+      </div>
+    </div>
+  </section>
+
+  <div id="online-modal">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3>🌐 Online 1v1 · Both Play</h3>
+        <button class="modal-close" id="btn-close-modal">×</button>
+      </div>
+      <div class="modal-sub">Create a room, share the 4-letter code, and your friend joins. Both players get the same 5 questions.</div>
+      <button class="btn-create-room" id="btn-create-room">+ Create Room (Host)</button>
+      <div class="join-row">
+        <input id="input-room-code" type="text" maxlength="4" placeholder="CODE" autocomplete="off" spellcheck="false">
+        <button class="btn-join" id="btn-join-room">Join</button>
+      </div>
+      <div class="room-status" id="room-status"></div>
+      <div class="retry-row" id="retry-row" style="display:none">
+        <button class="btn-retry" id="btn-retry">Retry</button>
+        <button class="btn-cancel" id="btn-cancel">Cancel</button>
+      </div>
+      <div class="modal-footer">
+        Primary: PeerJS (WebRTC direct). Fallback: MQTT over WebSocket (port 443). Both auto-retry.
+      </div>
+    </div>
+  </div>
+
+  <section id="screen-quiz" class="screen">
+    <div class="phase-tag" id="quiz-phase-tag">Question 1 of 5</div>
+    <div class="quiz-wrap">
+      <div class="hud">
+        <span>Correct: <b id="q-correct">0</b></span>
+        <span>Left: <b id="q-left">5</b></span>
+      </div>
+      <div class="question" id="question">Loading…</div>
+      <div class="answers" id="answers"></div>
+      <div class="feedback" id="feedback"></div>
+    </div>
+  </section>
+
+  <section id="screen-wait" class="screen center">
+    <div class="wait-box">
+      <h2 id="wait-title">Quiz Complete!</h2>
+      <div class="big-score" id="wait-score">0 / 5</div>
+      <div class="team-reward" id="wait-team"></div>
+      <p id="wait-text" style="margin-top:12px">Waiting for opponent to finish…</p>
+    </div>
+  </section>
+
+  <section id="screen-cannot" class="screen center">
+    <div class="wait-box">
+      <h2 id="cannot-title">Can't Play Match</h2>
+      <div class="big-score" id="cannot-score"></div>
+      <p id="cannot-text"></p>
+      <button id="btn-cannot-back">Back to Lobby</button>
+    </div>
+  </section>
+
+  <section id="screen-match" class="screen">
+    <div class="phase-tag" id="match-tag">Match · 10 minutes</div>
+    <div id="match-hud">
+      <div class="hud-team">
+        <div class="hud-badge" id="badge-you">YOU</div>
+        <div class="hud-score" id="hud-you">0</div>
+      </div>
+      <div class="hud-timer" id="hud-timer">10:00</div>
+      <div class="hud-team right">
+        <div class="hud-score" id="hud-rival">0</div>
+        <div class="hud-badge rival" id="badge-rival">RIV</div>
+      </div>
+    </div>
+    <div id="pitch-container">
+      <canvas id="canvas" width="800" height="500"></canvas>
+      <button id="btn-end">END</button>
+      <div id="joystick"><div id="joy-knob"></div></div>
+      <div id="goal-overlay"></div>
+      <div id="break-overlay"></div>
+    </div>
+    <div id="hint"></div>
+    <div id="controls">
+      <button id="btn-pass">PASS (P)</button>
+      <button id="btn-shoot">SHOOT (S)</button>
+    </div>
+  </section>
+
+  <section id="screen-result" class="screen center">
+    <h1 id="result-title">Full Time</h1>
+    <div class="final-score" id="final-score">0 - 0</div>
+    <p id="result-text"></p>
+    <div class="stats" id="stats"></div>
+    <button id="btn-restart">Back to Lobby</button>
+  </section>
+</div>
+
+<script>
+/* =========================================================
+   MATH FOOTBALL — BOTH PLAYERS CAN PLAY!
+   KEY FIX: Both host and guest generate the SAME 5 questions
+   locally from the room code (no network transmission needed)
+   ========================================================= */
+
+const ANSWER_DELAY = 200;
+const TOTAL_QUESTIONS_SOLO = 5;
+const Q_PER_PLAYER_ONLINE = 5;
+const W = 800, H = 500;
+const GOAL_HALF = 70;
+const GOAL_TOP = H/2 - GOAL_HALF;
+const GOAL_BOTTOM = H/2 + GOAL_HALF;
+const MATCH_TIME = 600;
+const HALF_TIME  = 300;
+const HALF_BREAK = 15;
+const USER_SPEED = 250;
+const SPRINT_MULT = 1.65;
+const AI_SPEED = 205;
+const KEEPER_SPEED = 190;
+const SHOT_SPEED = 560;
+const PASS_SPEED = 360;
+const STAMINA_MAX = 100;
+const SPRINT_DRAIN = 5;
+const STAMINA_RECOVER = 15;
+
+const ICE_CFG = {
+  iceServers: [
+    { urls: 'stun:stun.l.google.com:19302' },
+    { urls: 'stun:stun1.l.google.com:19302' },
+    { urls: 'stun:stun2.l.google.com:19302' },
+    { urls: 'stun:global.stun.twilio.com:3478' }
+  ]
+};
+
+const TEAMS = {
+  'PSG': { name: 'PSG', shirt: '#0b1f5c', shorts: '#0b1f5c', badge: '#0b1f5c', badgeText: '#ffffff', numberColor: '#ffffff', keeper: '#e30613' },
+  'Real Madrid': { name: 'Real Madrid', shirt: '#ffffff', shorts: '#ffffff', badge: '#febe10', badgeText: '#1a1a1a', numberColor: '#1a1a1a', keeper: '#febe10' },
+  'Al Nassr': { name: 'Al Nassr', shirt: '#f7d117', shorts: '#1b3a8f', badge: '#1b3a8f', badgeText: '#ffffff', numberColor: '#1b3a8f', keeper: '#ff9800' },
+  'Chelsea': { name: 'Chelsea', shirt: '#034694', shorts: '#034694', badge: '#034694', badgeText: '#ffffff', numberColor: '#ffffff', keeper: '#ffb74d' },
+  'Barcelona': { name: 'Barcelona', shirt: '#a50044', shorts: '#004d98', badge: '#a50044', badgeText: '#ffed02', numberColor: '#ffed02', keeper: '#ffb74d' },
+  'Manchester City': { name: 'Manchester City', shirt: '#6cabdd', shorts: '#ffffff', badge: '#6cabdd', badgeText: '#1c2c5b', numberColor: '#1c2c5b', keeper: '#ffb74d' }
+};
+
+let gameMode = 'solo';
+let state = {
+  qIndex: 0, qTotal: 5, currentAnswer: null, locked: false,
+  p1Correct: 0, p2Correct: 0,
+  hostTeamName: 'PSG', guestTeamName: 'Real Madrid',
+  quizQuestions: [],
+  localQuizDone: false,
+  waitTimer: null
+};
+let match = null;
+let keys = {};
+let pointer = { active: false, x: 0, y: 0 };
+let rafId = null, lastFrame = 0, sprintHeld = false;
+
+const joystickEl = document.getElementById('joystick');
+const joyKnob = document.getElementById('joy-knob');
+let joy = { active: false, x: 0, y: 0, id: null };
+
+let netMode = null, currentRole = null, connected = false, remoteReady = false;
+let localQuizDone = false, remoteQuizDone = false, remoteCorrect = 0;
+let remoteInput = { dx: 0, dy: 0, sprint: false };
+let stateTimer = null, inputTimer = null, quizAdvanceTimer = null;
+let roomCode = null;
+let peerjsPeer = null, peerjsConn = null;
+let mqttClient = null, mqttTopic = null;
+let myClientId = 'mfc_' + Math.random().toString(16).slice(2, 10);
+let hostPresenceTimer = null, guestRetryTimer = null, guestTimeoutTimer = null;
+
+function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+function showScreen(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+}
+function gcd(a, b) { return b === 0 ? a : gcd(b, a % b); }
+function simplifyFraction(num, den) {
+  if (den < 0) { num = -num; den = -den; }
+  if (num === 0) return '0';
+  const g = gcd(Math.abs(num), den);
+  num /= g; den /= g;
+  if (den === 1) return String(num);
+  return `${num}/${den}`;
+}
+function clearQuizTimer() {
+  if (quizAdvanceTimer) { clearTimeout(quizAdvanceTimer); quizAdvanceTimer = null; }
+}
+function showQuizToast(text, good) {
+  const t = document.getElementById('quiz-toast');
+  if (!t) return;
+  t.textContent = text;
+  t.className = 'quiz-toast show ' + (good ? 'good' : 'bad');
+  clearTimeout(showQuizToast._t);
+  showQuizToast._t = setTimeout(() => { t.className = 'quiz-toast'; }, 550);
+}
+function showConnBadge(text) {
+  const b = document.getElementById('conn-badge');
+  document.getElementById('conn-text').textContent = text;
+  b.classList.add('show');
+}
+function hideConnBadge() {
+  document.getElementById('conn-badge').classList.remove('show');
+}
+
+/* ===== Seeded RNG ===== */
+function mulberry32(a) {
+  return function() {
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+function hashCode(str) {
+  let h = 0;
+  for (let i = 0; i < str.length; i++) { h = (h << 5) - h + str.charCodeAt(i); h |= 0; }
+  return h;
+}
+function randIntRng(rng, a, b) { return Math.floor(rng() * (b - a + 1)) + a; }
+function shuffleRng(arr, rng) {
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+function tierTeams(correct) {
+  if (correct >= 5) return ['PSG', 'Real Madrid'];
+  if (correct === 4) return ['Al Nassr', 'Chelsea'];
+  if (correct === 3) return ['Barcelona', 'Manchester City'];
+  return null;
+}
+function canPlayMatch(c) { return c >= 3; }
+function assignTeamsForOnline(p1, p2) {
+  if (!canPlayMatch(p1) || !canPlayMatch(p2)) return null;
+  const t1 = tierTeams(p1), t2 = tierTeams(p2);
+  let p1Team, p2Team;
+  if (p1 === p2) { p1Team = t1[0]; p2Team = t1[1]; }
+  else {
+    p1Team = t1[0]; p2Team = t2[0];
+    if (p1Team === p2Team) p2Team = t2[1] || t2[0];
+  }
+  return { p1Team, p2Team };
+}
+function assignTeamsForSolo(p1) {
+  if (!canPlayMatch(p1)) return null;
+  const t1 = tierTeams(p1);
+  const p1Team = t1[0];
+  let p2Team = t1.find(n => n !== p1Team);
+  if (!p2Team) {
+    const all = Object.keys(TEAMS).filter(n => n !== p1Team);
+    p2Team = all[randIntRng(mulberry32(Date.now() >>> 0), 0, all.length - 1)];
+  }
+  return { p1Team, p2Team };
+}
+function showCannotMatch(score, total, text) {
+  showScreen('screen-cannot');
+  document.getElementById('cannot-score').textContent = `${score} / ${total}`;
+  document.getElementById('cannot-text').textContent = text;
+}
+
+/* ===== Question generator (seeded) ===== */
+function makeQuestion(rng) {
+  const type = randIntRng(rng, 0, 5);
+  let text, answerStr, wrongCandidates;
+  if (type === 0) {
+    const a = randIntRng(rng, 2, 30), b = randIntRng(rng, 2, 30);
+    const ans = a + b;
+    text = `${a} + ${b} = ?`; answerStr = String(ans);
+    wrongCandidates = [ans+1, ans-1, ans+2, ans-2, ans+5, ans-5, ans+10];
+  } else if (type === 1) {
+    const a = randIntRng(rng, 2, 25), b = randIntRng(rng, 2, 25);
+    const ans = a - b;
+    text = `${a} − ${b} = ?`; answerStr = String(ans);
+    wrongCandidates = [ans+1, ans-1, ans+2, ans-2, -ans, a+b, ans+5];
+  } else if (type === 2) {
+    const a = randIntRng(rng, 2, 9), b = randIntRng(rng, 2, 9);
+    const neg = rng() < 0.4;
+    const aa = neg ? -a : a;
+    const ans = aa * b;
+    text = `${aa} × ${b} = ?`; answerStr = String(ans);
+    wrongCandidates = [ans+1, ans-1, a*b, -ans, ans+b, ans-b, ans+10];
+  } else if (type === 3) {
+    const b = randIntRng(rng, 2, 9), c = randIntRng(rng, 2, 9);
+    const a = b * c, ans = c;
+    text = `${a} ÷ ${b} = ?`; answerStr = String(ans);
+    wrongCandidates = [ans+1, ans-1, ans+2, ans-2, b, a-b, ans+3];
+  } else if (type === 4) {
+    const pool = [[1,2],[1,3],[1,4],[2,3],[3,4],[1,5],[2,5],[1,6],[3,5]];
+    let n1, d1, n2, d2;
+    [n1, d1] = pool[randIntRng(rng, 0, pool.length - 1)];
+    [n2, d2] = pool[randIntRng(rng, 0, pool.length - 1)];
+    const op = rng() < 0.5 ? '+' : '−';
+    if (op === '−' && n1 * d2 < n2 * d1) { [n1, n2] = [n2, n1]; [d1, d2] = [d2, d1]; }
+    let rn, rd;
+    if (op === '+') { rn = n1*d2 + n2*d1; rd = d1*d2; }
+    else { rn = n1*d2 - n2*d1; rd = d1*d2; if (rn <= 0) { rn = n1*d2 + n2*d1; rd = d1*d2; } }
+    text = `${n1}/${d1} ${op} ${n2}/${d2} = ?`;
+    answerStr = simplifyFraction(rn, rd);
+    wrongCandidates = [
+      simplifyFraction(rn+1, rd), simplifyFraction(rn-1, rd),
+      simplifyFraction(rn, rd+1), simplifyFraction(rn+rd, rd),
+      simplifyFraction(n1+n2, d1+d2), simplifyFraction(rn*2, rd),
+      simplifyFraction(rn+2, rd)
+    ];
+  } else {
+    const a = randIntRng(rng, 2, 15), b = randIntRng(rng, 2, 15);
+    if (rng() < 0.5) {
+      const ans = -a + b;
+      text = `−${a} + ${b} = ?`; answerStr = String(ans);
+      wrongCandidates = [ans+1, ans-1, ans+2, ans-2, -ans, a+b, ans+5];
+    } else {
+      const ans = -a - b;
+      text = `−${a} − ${b} = ?`; answerStr = String(ans);
+      wrongCandidates = [ans+1, ans-1, ans+2, ans-2, -ans, a-b, ans+5];
+    }
+  }
+  const wrongs = new Set();
+  for (const w of wrongCandidates) {
+    const ws = String(w);
+    if (ws !== answerStr) wrongs.add(ws);
+    if (wrongs.size >= 2) break;
+  }
+  let pad = 1;
+  while (wrongs.size < 2 && pad < 100) {
+    let ws;
+    if (answerStr.includes('/')) {
+      const [n, d] = answerStr.split('/').map(Number);
+      ws = simplifyFraction(n + pad, d + 1);
+    } else ws = String(parseInt(answerStr) + pad);
+    if (ws !== answerStr) wrongs.add(ws);
+    pad++;
+  }
+  return { text, answer: answerStr, options: shuffleRng([answerStr, ...wrongs], rng) };
+}
+
+function generateQuestions(seed) {
+  const rng = mulberry32(seed);
+  const arr = [];
+  for (let i = 0; i < Q_PER_PLAYER_ONLINE; i++) arr.push(makeQuestion(rng));
+  return arr;
+}
+
+/* ===== Joystick ===== */
+function updateJoy(e) {
+  const rect = joystickEl.getBoundingClientRect();
+  const cx = rect.left + rect.width / 2, cy = rect.top + rect.height / 2;
+  let dx = e.clientX - cx, dy = e.clientY - cy;
+  const max = rect.width / 2 - rect.width * 0.18;
+  const len = Math.hypot(dx, dy);
+  if (len > max) { dx = dx / len * max; dy = dy / len * max; }
+  joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+  joy.x = dx / max; joy.y = dy / max;
+  const m = Math.hypot(joy.x, joy.y);
+  if (m > 1) { joy.x /= m; joy.y /= m; }
+}
+joystickEl.addEventListener('pointerdown', e => {
+  e.preventDefault(); e.stopPropagation();
+  joy.active = true; joy.id = e.pointerId;
+  joystickEl.setPointerCapture(e.pointerId);
+  updateJoy(e);
+});
+joystickEl.addEventListener('pointermove', e => {
+  if (!joy.active || e.pointerId !== joy.id) return;
+  updateJoy(e);
+});
+function endJoy(e) {
+  if (e.pointerId !== joy.id) return;
+  joy.active = false; joy.x = 0; joy.y = 0; joy.id = null;
+  joyKnob.style.transform = 'translate(0,0)';
+}
+joystickEl.addEventListener('pointerup', endJoy);
+joystickEl.addEventListener('pointercancel', endJoy);
+
+/* ===== Network ===== */
+const modalEl = document.getElementById('online-modal');
+const roomStatusEl = document.getElementById('room-status');
+const inputCodeEl = document.getElementById('input-room-code');
+const retryRowEl = document.getElementById('retry-row');
+
+function setStatus(html, cls) {
+  roomStatusEl.className = 'room-status show' + (cls ? ' ' + cls : '');
+  roomStatusEl.innerHTML = html;
+}
+function setStatusLoading(text) { setStatus(`<span class="conn-dot wait"></span>${text}`); }
+function setStatusOK(html) { setStatus(`<span class="conn-dot on"></span>${html}`, 'success'); }
+function setStatusError(text) { setStatus(text, 'error'); retryRowEl.style.display = 'flex'; }
+function hideRetry() { retryRowEl.style.display = 'none'; }
+
+document.getElementById('btn-open-online').addEventListener('click', () => {
+  modalEl.classList.add('show');
+  roomStatusEl.className = 'room-status';
+  roomStatusEl.innerHTML = '';
+  hideRetry();
+});
+document.getElementById('btn-close-modal').addEventListener('click', () => {
+  modalEl.classList.remove('show');
+  netClose();
+});
+
+function generateRoomCode() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let code = '';
+  for (let i = 0; i < 4; i++) code += chars[Math.floor(Math.random() * chars.length)];
+  return code;
+}
+
+function netSend(obj) {
+  if (netMode === 'peerjs') {
+    if (peerjsConn && peerjsConn.open) { try { peerjsConn.send(obj); } catch(e) {} }
+  } else if (netMode === 'mqtt') {
+    if (mqttClient && mqttClient.connected && mqttTopic) {
+      obj.from = myClientId;
+      try { mqttClient.publish(mqttTopic, JSON.stringify(obj), { qos: 0 }); } catch(e) {}
+    }
+  }
+}
+
+function netClose() {
+  stopHostPresence(); stopGuestRetry();
+  if (stateTimer) { clearInterval(stateTimer); stateTimer = null; }
+  if (inputTimer) { clearInterval(inputTimer); inputTimer = null; }
+  if (state.waitTimer) { clearTimeout(state.waitTimer); state.waitTimer = null; }
+  if (peerjsConn) { try { peerjsConn.close(); } catch(e) {} peerjsConn = null; }
+  if (peerjsPeer) { try { peerjsPeer.destroy(); } catch(e) {} peerjsPeer = null; }
+  if (mqttClient) { try { mqttClient.end(true); } catch(e) {} mqttClient = null; }
+  netMode = null; currentRole = null; connected = false; remoteReady = false;
+  localQuizDone = false; remoteQuizDone = false; roomCode = null; mqttTopic = null;
+  hideConnBadge();
+}
+function stopHostPresence() { if (hostPresenceTimer) { clearInterval(hostPresenceTimer); hostPresenceTimer = null; } }
+function stopGuestRetry() {
+  if (guestRetryTimer) { clearInterval(guestRetryTimer); guestRetryTimer = null; }
+  if (guestTimeoutTimer) { clearTimeout(guestTimeoutTimer); guestTimeoutTimer = null; }
+}
+
+function handleRemoteMessage(msg) {
+  if (!msg || !msg.type) return;
+  if (msg.from && msg.from === myClientId) return;
+
+  if (msg.type === 'join_request' && currentRole === 'host') {
+    netSend({ type: 'host_welcome' });
+    if (!remoteReady) {
+      remoteReady = true; stopHostPresence();
+      setStatusOK('<b>Friend joined!</b><br>Starting quiz…');
+      setTimeout(() => modalEl.classList.remove('show'), 350);
+      startOnlineQuizFlow('host');
+    }
+    return;
+  }
+  if (msg.type === 'host_welcome' && currentRole === 'guest') {
+    if (!remoteReady) {
+      remoteReady = true; stopGuestRetry();
+      setStatusOK('<b>Connected!</b><br>Starting quiz…');
+      setTimeout(() => modalEl.classList.remove('show'), 350);
+      startOnlineQuizFlow('guest');
+    }
+    return;
+  }
+  if (msg.type === 'host_present' && currentRole === 'guest' && !remoteReady) {
+    netSend({ type: 'join_request' });
+    return;
+  }
+  if (msg.type === 'quiz_done') {
+    remoteQuizDone = true; remoteCorrect = msg.correct;
+    showConnBadge('Opponent finished — ' + msg.correct + '/5');
+    checkBothQuizDone();
+    return;
+  }
+  if (msg.type === 'cannot_match') {
+    showCannotMatch(state.p2Correct, Q_PER_PLAYER_ONLINE, 'Opponent needs at least 3 correct answers to play the match.');
+    return;
+  }
+  if (msg.type === 'start_match') {
+    state.p1Correct = msg.hostCorrect;
+    state.p2Correct = msg.guestCorrect;
+    state.hostTeamName = msg.hostTeam;
+    state.guestTeamName = msg.guestTeam;
+    startMatch('online-guest', msg.hostTeam, msg.guestTeam);
+    return;
+  }
+  if (msg.type === 'input' && gameMode === 'online-host') {
+    remoteInput.dx = msg.dx; remoteInput.dy = msg.dy; remoteInput.sprint = !!msg.sprint;
+    return;
+  }
+  if (msg.type === 'action' && gameMode === 'online-host') {
+    if (msg.action === 'shoot') shootFor('p2');
+    else if (msg.action === 'pass') passFor('p2');
+    return;
+  }
+  if (msg.type === 'state' && gameMode === 'online-guest') { applySnapshot(msg); return; }
+  if (msg.type === 'goal' && gameMode === 'online-guest') {
+    const overlay = document.getElementById('goal-overlay');
+    const guestScored = msg.team === 'rival';
+    overlay.textContent = guestScored ? '⚽ GOAL!' : '⚽ OPPONENT SCORES';
+    overlay.className = ''; void overlay.offsetWidth;
+    overlay.classList.add('show', guestScored ? 'you' : 'rival');
+    return;
+  }
+  if (msg.type === 'match_end' && gameMode === 'online-guest') {
+    if (match) { match.running = false; if (rafId) cancelAnimationFrame(rafId); }
+    const stats = msg.stats ? {
+      youShots: msg.stats.rivalShots, rivalShots: msg.stats.youShots,
+      youPossession: msg.stats.rivalPossession, rivalPossession: msg.stats.youPossession
+    } : null;
+    showResultFromValues(msg.rival, msg.you, stats, 'online-guest');
+    return;
+  }
+}
+
+function onRemoteConnected() {
+  if (currentRole === 'host') {
+    if (!remoteReady) {
+      remoteReady = true; stopHostPresence();
+      setStatusOK('<b>Friend joined!</b><br>Starting quiz…');
+      setTimeout(() => modalEl.classList.remove('show'), 350);
+      startOnlineQuizFlow('host');
+    }
+  } else if (currentRole === 'guest') {
+    if (!remoteReady) {
+      remoteReady = true; stopGuestRetry();
+      setStatusOK('<b>Connected!</b><br>Starting quiz…');
+      setTimeout(() => modalEl.classList.remove('show'), 350);
+      startOnlineQuizFlow('guest');
+    }
+  }
+}
+
+function hostPeerJS(code) {
+  return new Promise((resolve, reject) => {
+    if (!window.Peer) { reject(new Error('PeerJS not loaded')); return; }
+    try { peerjsPeer = new Peer('mfb-' + code, { debug: 0, config: ICE_CFG }); }
+    catch (e) { reject(e); return; }
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (!settled) { settled = true; try { peerjsPeer.destroy(); } catch(e) {} reject(new Error('timeout')); }
+    }, 6000);
+    peerjsPeer.on('open', () => { if (settled) return; settled = true; clearTimeout(timer); resolve(); });
+    peerjsPeer.on('connection', conn => {
+      peerjsConn = conn;
+      conn.on('open', () => { connected = true; onRemoteConnected(); });
+      conn.on('data', data => {
+        let msg;
+        if (typeof data === 'string') { try { msg = JSON.parse(data); } catch(e) { return; } }
+        else if (data && typeof data === 'object') msg = data;
+        else return;
+        handleRemoteMessage(msg);
+      });
+      conn.on('close', () => { connected = false; });
+      conn.on('error', () => {});
+    });
+    peerjsPeer.on('error', err => {
+      if (!settled) { settled = true; clearTimeout(timer); try { peerjsPeer.destroy(); } catch(e) {} reject(err); }
+    });
+  });
+}
+function joinPeerJS(code) {
+  return new Promise((resolve, reject) => {
+    if (!window.Peer) { reject(new Error('PeerJS not loaded')); return; }
+    try { peerjsPeer = new Peer(undefined, { debug: 0, config: ICE_CFG }); }
+    catch (e) { reject(e); return; }
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (!settled) { settled = true; try { peerjsPeer.destroy(); } catch(e) {} reject(new Error('timeout')); }
+    }, 12000);
+    let attemptTimer = null, currentConn = null;
+    const attempt = () => {
+      if (settled) return;
+      if (currentConn) { try { currentConn.close(); } catch(e) {} currentConn = null; }
+      currentConn = peerjsPeer.connect('mfb-' + code, { reliable: true });
+      peerjsConn = currentConn;
+      currentConn.on('open', () => {
+        if (settled) return;
+        settled = true; clearTimeout(timer); if (attemptTimer) clearTimeout(attemptTimer);
+        connected = true;
+        currentConn.on('data', data => {
+          let msg;
+          if (typeof data === 'string') { try { msg = JSON.parse(data); } catch(e) { return; } }
+          else if (data && typeof data === 'object') msg = data;
+          else return;
+          handleRemoteMessage(msg);
+        });
+        currentConn.on('close', () => { connected = false; });
+        resolve();
+      });
+      currentConn.on('error', () => {});
+    };
+    peerjsPeer.on('open', () => attempt());
+    peerjsPeer.on('error', err => {
+      if (settled) return;
+      if (err.type === 'peer-unavailable') { if (attemptTimer) clearTimeout(attemptTimer); attemptTimer = setTimeout(attempt, 700); return; }
+      settled = true; clearTimeout(timer); try { peerjsPeer.destroy(); } catch(e) {} reject(err);
+    });
+  });
+}
+function mqttConnect(url) {
+  return new Promise((resolve, reject) => {
+    if (!window.mqtt) { reject(new Error('MQTT not loaded')); return; }
+    try {
+      mqttClient = mqtt.connect(url, { clientId: myClientId, keepalive: 30, reconnectPeriod: 1000, connectTimeout: 8000, clean: true });
+    } catch (e) { reject(e); return; }
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (!settled) { settled = true; try { mqttClient.end(true); } catch(e) {} mqttClient = null; reject(new Error('timeout')); }
+    }, 8000);
+    mqttClient.on('connect', () => { if (settled) return; settled = true; clearTimeout(timer); resolve(); });
+    mqttClient.on('error', err => {
+      if (!settled) { settled = true; clearTimeout(timer); try { mqttClient.end(true); } catch(e) {} mqttClient = null; reject(err); }
+    });
+  });
+}
+function hostMQTT(code) {
+  return new Promise((resolve, reject) => {
+    const tryBroker = (url, next) => {
+      mqttTopic = 'mfb/' + code;
+      setStatusLoading('Trying MQTT relay…');
+      mqttConnect(url).then(() => {
+        mqttClient.on('message', (topic, payload) => {
+          if (topic !== mqttTopic) return;
+          try { handleRemoteMessage(JSON.parse(payload.toString())); } catch(e) {}
+        });
+        mqttClient.subscribe(mqttTopic, { qos: 1 }, err => {
+          if (err) { try { mqttClient.end(true); } catch(e) {} next(); return; }
+          netMode = 'mqtt'; resolve();
+        });
+      }).catch(next);
+    };
+    tryBroker('wss://broker.emqx.io:8084/mqtt', () => {
+      tryBroker('wss://mqtt.eclipseprojects.io/mqtt', () => reject(new Error('all brokers failed')));
+    });
+  });
+}
+function joinMQTT(code) {
+  return new Promise((resolve, reject) => {
+    const tryBroker = (url, next) => {
+      mqttTopic = 'mfb/' + code;
+      setStatusLoading('Trying MQTT relay…');
+      mqttConnect(url).then(() => {
+        mqttClient.on('message', (topic, payload) => {
+          if (topic !== mqttTopic) return;
+          try { handleRemoteMessage(JSON.parse(payload.toString())); } catch(e) {}
+        });
+        mqttClient.subscribe(mqttTopic, { qos: 1 }, err => {
+          if (err) { try { mqttClient.end(true); } catch(e) {} next(); return; }
+          netMode = 'mqtt'; resolve();
+        });
+      }).catch(next);
+    };
+    tryBroker('wss://broker.emqx.io:8084/mqtt', () => {
+      tryBroker('wss://mqtt.eclipseprojects.io/mqtt', () => reject(new Error('all brokers failed')));
+    });
+  });
+}
+
+async function hostRoom(code) {
+  roomCode = code; currentRole = 'host'; gameMode = 'online-host';
+  setStatusLoading('Starting fast direct connection (PeerJS)…');
+  try {
+    await hostPeerJS(code);
+    netMode = 'peerjs';
+    setStatusOK(`<b>Room ready!</b><br>Share this code with your friend:<br><div class="room-code-display">${code}</div><span class="conn-dot wait"></span>Waiting for friend to join…`);
+    return;
+  } catch (e) {
+    try { if (peerjsPeer) peerjsPeer.destroy(); } catch(err) {}
+    peerjsPeer = null; peerjsConn = null;
+  }
+  try {
+    await hostMQTT(code);
+    setStatusOK(`<b>Room ready!</b><br>Share this code with your friend:<br><div class="room-code-display">${code}</div><span class="conn-dot wait"></span>Waiting for friend to join…`);
+    stopHostPresence();
+    hostPresenceTimer = setInterval(() => {
+      if (remoteReady) { stopHostPresence(); return; }
+      netSend({ type: 'host_present' });
+    }, 1500);
+    netSend({ type: 'host_present' });
+  } catch (e) {
+    setStatusError('❌ Could not create room. Check your internet and try again.');
+  }
+}
+async function joinRoom(code) {
+  roomCode = code; currentRole = 'guest'; gameMode = 'online-guest';
+  setStatusLoading('Connecting fast (PeerJS)…');
+  try {
+    await joinPeerJS(code);
+    netMode = 'peerjs';
+    onRemoteConnected();
+    return;
+  } catch (e) {
+    try { if (peerjsPeer) peerjsPeer.destroy(); } catch(err) {}
+    peerjsPeer = null; peerjsConn = null;
+  }
+  try {
+    await joinMQTT(code);
+    setStatusLoading('Looking for room ' + code + '…');
+    stopGuestRetry();
+    let attempts = 0;
+    const sendJoin = () => {
+      if (remoteReady) { stopGuestRetry(); return; }
+      attempts++;
+      netSend({ type: 'join_request' });
+      if (attempts % 3 === 0) setStatusLoading(`Looking for room ${code}… (attempt ${attempts})`);
+    };
+    sendJoin();
+    guestRetryTimer = setInterval(sendJoin, 1200);
+    guestTimeoutTimer = setTimeout(() => {
+      if (remoteReady) return;
+      stopGuestRetry();
+      setStatusError(`❌ Room <b>${code}</b> not found. Check the code and retry.`);
+    }, 15000);
+  } catch (e) {
+    setStatusError('❌ Could not connect. Check the code and your internet.');
+  }
+}
+
+document.getElementById('btn-create-room').addEventListener('click', () => {
+  netClose(); hideRetry();
+  hostRoom(generateRoomCode());
+});
+document.getElementById('btn-join-room').addEventListener('click', () => {
+  const code = inputCodeEl.value.trim().toUpperCase();
+  if (code.length !== 4) { setStatusError('⚠️ Enter a 4-character room code.'); return; }
+  netClose(); hideRetry();
+  joinRoom(code);
+});
+document.getElementById('btn-retry').addEventListener('click', () => {
+  hideRetry();
+  if (currentRole === 'host') { const code = roomCode || generateRoomCode(); netClose(); hostRoom(code); }
+  else { const code = inputCodeEl.value.trim().toUpperCase() || roomCode; if (code && code.length === 4) { netClose(); joinRoom(code); } }
+});
+document.getElementById('btn-cancel').addEventListener('click', () => {
+  hideRetry(); roomStatusEl.className = 'room-status'; netClose();
+});
+
+/* =========================================================
+   QUIZ — BOTH PLAYERS GENERATE LOCALLY FROM ROOM CODE
+   ★ KEY FIX ★ — no network message needed for questions
+   ========================================================= */
+function startSolo() {
+  clearQuizTimer();
+  gameMode = 'solo';
+  state.qIndex = 0; state.qTotal = TOTAL_QUESTIONS_SOLO;
+  state.p1Correct = 0; state.p2Correct = 0; state.locked = false;
+  state.localQuizDone = false;
+  localQuizDone = false; remoteQuizDone = false;
+
+  const seed = (Date.now() ^ Math.floor(Math.random() * 1e9)) >>> 0;
+  const rng = mulberry32(seed);
+  state.quizQuestions = [];
+  for (let i = 0; i < TOTAL_QUESTIONS_SOLO; i++) state.quizQuestions.push(makeQuestion(rng));
+
+  showScreen('screen-quiz');
+  nextQuestion();
+}
+
+function startOnlineQuizFlow(role) {
+  clearQuizTimer();
+  gameMode = role === 'host' ? 'online-host' : 'online-guest';
+  state.qIndex = 0; state.qTotal = Q_PER_PLAYER_ONLINE;
+  state.p1Correct = 0; state.p2Correct = 0; state.locked = false;
+  state.localQuizDone = false;
+  localQuizDone = false; remoteQuizDone = false;
+
+  // ★ BOTH players generate locally from the SAME room code seed ★
+  // → identical 5 questions, zero network transmission needed
+  const seed = hashCode(roomCode || 'room');
+  state.quizQuestions = generateQuestions(seed);
+
+  // Safety net: if somehow empty, regenerate
+  if (!state.quizQuestions || state.quizQuestions.length === 0) {
+    state.quizQuestions = generateQuestions(hashCode('fallback'));
+  }
+
+  showConnBadge(role === 'host' ? 'You are HOST' : 'You are GUEST');
+  showScreen('screen-quiz');
+  nextQuestion();
+}
+
+function nextQuestion() {
+  clearQuizTimer();
+  if (state.qIndex >= state.qTotal) { finishLocalQuiz(); return; }
+
+  state.locked = false;
+  const q = state.quizQuestions[state.qIndex];
+  if (!q) { finishLocalQuiz(); return; }
+  state.currentAnswer = q.answer;
+
+  document.getElementById('q-num').textContent = state.qIndex + 1;
+  document.getElementById('q-total').textContent = state.qTotal;
+  document.getElementById('q-correct').textContent =
+    gameMode === 'online-guest' ? state.p2Correct : state.p1Correct;
+  document.getElementById('q-left').textContent = state.qTotal - state.qIndex;
+
+  const qEl = document.getElementById('question');
+  qEl.textContent = q.text;
+  qEl.classList.remove('flash');
+  void qEl.offsetWidth;
+  qEl.classList.add('flash');
+
+  const tag = document.getElementById('quiz-phase-tag');
+  if (gameMode === 'solo') tag.innerHTML = `Question ${state.qIndex+1} of ${state.qTotal}`;
+  else if (gameMode === 'online-host') tag.innerHTML = `HOST · Question ${state.qIndex+1} of ${state.qTotal}`;
+  else tag.innerHTML = `GUEST · Question ${state.qIndex+1} of ${state.qTotal}`;
+
+  const fb = document.getElementById('feedback');
+  fb.textContent = ''; fb.className = 'feedback';
+
+  const answersEl = document.getElementById('answers');
+  answersEl.innerHTML = '';
+  q.options.forEach(opt => {
+    const btn = document.createElement('button');
+    btn.className = 'answer-btn';
+    btn.textContent = opt;
+    btn.addEventListener('click', () => handleAnswer(opt, btn));
+    answersEl.appendChild(btn);
+  });
+}
+
+function handleAnswer(choice, btn) {
+  if (state.locked) return;
+  state.locked = true;
+  document.querySelectorAll('.answer-btn').forEach(b => b.disabled = true);
+
+  const correct = choice === state.currentAnswer;
+  if (correct) {
+    if (gameMode === 'online-guest') state.p2Correct++; else state.p1Correct++;
+    btn.classList.add('correct');
+    showQuizToast('✓ Correct!', true);
+  } else {
+    btn.classList.add('wrong');
+    document.querySelectorAll('.answer-btn').forEach(b => {
+      if (b.textContent === state.currentAnswer) b.classList.add('correct');
+    });
+    showQuizToast('✗ ' + state.currentAnswer, false);
+  }
+
+  document.getElementById('q-correct').textContent =
+    gameMode === 'online-guest' ? state.p2Correct : state.p1Correct;
+
+  clearQuizTimer();
+  quizAdvanceTimer = setTimeout(() => {
+    quizAdvanceTimer = null;
+    state.locked = false;
+    state.qIndex++;
+    nextQuestion();
+  }, ANSWER_DELAY);
+}
+
+function finishLocalQuiz() {
+  if (state.localQuizDone) return;
+  state.localQuizDone = true;
+  localQuizDone = true;
+
+  if (gameMode === 'solo') {
+    const score = state.p1Correct;
+    const total = TOTAL_QUESTIONS_SOLO;
+    if (!canPlayMatch(score)) {
+      showCannotMatch(score, total,
+        `You got ${score}/${total} correct. You need at least 3 correct answers to play the match.`);
+      return;
+    }
+    const assigned = assignTeamsForSolo(score);
+    setTimeout(() => startMatch('solo', assigned.p1Team, assigned.p2Team), 100);
+    return;
+  }
+
+  // Online: send quiz_done
+  const myCorrect = gameMode === 'online-host' ? state.p1Correct : state.p2Correct;
+  netSend({ type: 'quiz_done', correct: myCorrect });
+
+  showScreen('screen-wait');
+  document.getElementById('wait-title').textContent = 'Quiz Complete!';
+  document.getElementById('wait-score').textContent = `${myCorrect} / ${state.qTotal}`;
+
+  const tier = tierTeams(myCorrect);
+  const teamEl = document.getElementById('wait-team');
+  if (tier) {
+    teamEl.innerHTML = `Your team: <b>${tier[0]}</b> or <b>${tier[1]}</b>`;
+  } else {
+    teamEl.innerHTML = `You need at least 3 correct to play — <b>can't play</b>`;
+  }
+  document.getElementById('wait-text').textContent = 'Waiting for opponent to finish…';
+
+  checkBothQuizDone();
+
+  // Guest safety: if start_match doesn't arrive in 15s, show error
+  if (gameMode === 'online-guest') {
+    if (state.waitTimer) clearTimeout(state.waitTimer);
+    state.waitTimer = setTimeout(() => {
+      if (document.getElementById('screen-wait').classList.contains('active')) {
+        document.getElementById('wait-title').textContent = '⏳ Still waiting…';
+        document.getElementById('wait-text').textContent =
+          'Host did not start the match. Try going back to lobby and reconnecting.';
+      }
+    }, 15000);
+  }
+}
+
+function checkBothQuizDone() {
+  if (!localQuizDone || !remoteQuizDone) return;
+  if (gameMode !== 'online-host') return;
+
+  if (!canPlayMatch(state.p1Correct) || !canPlayMatch(remoteCorrect)) {
+    netSend({ type: 'cannot_match' });
+    if (!canPlayMatch(state.p1Correct)) {
+      showCannotMatch(state.p1Correct, Q_PER_PLAYER_ONLINE,
+        `You got ${state.p1Correct}/5 correct. You need at least 3 correct answers to play the match.`);
+    } else {
+      showCannotMatch(state.p1Correct, Q_PER_PLAYER_ONLINE,
+        `Opponent only got ${remoteCorrect}/5 correct. They need at least 3 to play.`);
+    }
+    return;
+  }
+
+  const assigned = assignTeamsForOnline(state.p1Correct, remoteCorrect);
+  state.p2Correct = remoteCorrect;
+  state.hostTeamName = assigned.p1Team;
+  state.guestTeamName = assigned.p2Team;
+
+  netSend({
+    type: 'start_match',
+    hostCorrect: state.p1Correct,
+    guestCorrect: remoteCorrect,
+    hostTeam: assigned.p1Team,
+    guestTeam: assigned.p2Team
+  });
+
+  startMatch('online-host', assigned.p1Team, assigned.p2Team);
+}
+
+/* =========================================================
+   MATCH (same as before — full 10-min with 10 outfield + GK)
+   ========================================================= */
+function makeEntity(x, y, team, role, homeX, homeY, number) {
+  return { x, y, vx: 0, vy: 0, team, role, homeX, homeY, number,
+    controlledBy: null, radius: role === 'keeper' ? 14 : 11,
+    shootCooldown: 0, stamina: STAMINA_MAX };
+}
+function createTeam(team) {
+  const entities = [];
+  const isRight = team === 'you';
+  const gkX = isRight ? 25 : W - 25;
+  entities.push(makeEntity(gkX, H/2, team, 'keeper', gkX, H/2, 1));
+  const dfX = isRight ? 115 : W - 115;
+  [80, 190, 310, 420].forEach((y, i) => entities.push(makeEntity(dfX, y, team, 'defender', dfX, y, 2 + i)));
+  const mfX = isRight ? 230 : W - 230;
+  [80, 190, 310, 420].forEach((y, i) => entities.push(makeEntity(mfX, y, team, 'midfielder', mfX, y, 6 + i)));
+  const fwX = isRight ? 370 : W - 370;
+  [170, 330].forEach((y, i) => entities.push(makeEntity(fwX, y, team, 'forward', fwX, y, 10 + i)));
+  return entities;
+}
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+
+function startMatch(mode, youTeamName, rivalTeamName) {
+  showScreen('screen-match'); gameMode = mode;
+  const youEntities = createTeam('you');
+  const rivalEntities = createTeam('rival');
+  const all = [...youEntities, ...rivalEntities];
+  let youMult, rivalMult;
+  if (mode === 'solo') { youMult = 1 + state.p1Correct * 0.035; rivalMult = 1 + (TOTAL_QUESTIONS_SOLO - state.p1Correct) * 0.035; }
+  else { youMult = 1 + state.p1Correct * 0.07; rivalMult = 1 + state.p2Correct * 0.07; }
+  match = {
+    mode,
+    teams: { you: TEAMS[youTeamName] || TEAMS['PSG'], rival: TEAMS[rivalTeamName] || TEAMS['Real Madrid'] },
+    entities: all,
+    ball: { x: W/2, y: H/2, vx: 0, vy: 0, radius: 8 },
+    score: { you: 0, rival: 0 },
+    stats: { youShots: 0, rivalShots: 0, youPossession: 0, rivalPossession: 0 },
+    timeRemaining: MATCH_TIME, youMult, rivalMult,
+    goalPaused: true, running: true, halfTimeShown: false, breakTimer: null, breakLeft: 0
+  };
+  if (mode !== 'online-guest') autoAssignControllers();
+  const localTeamKey = mode === 'online-guest' ? 'rival' : 'you';
+  const localTeam = match.teams[localTeamKey];
+  document.getElementById('hint').innerHTML =
+    `<b>You:</b> ${localTeam.name} &nbsp;|&nbsp; <b>Move:</b> F front · B behind · R right · L left · <b>S</b> Shoot · <b>P</b> Pass · <b>G</b> Sprint`;
+  document.getElementById('match-tag').textContent =
+    `${match.teams.you.name} vs ${match.teams.rival.name} · ${mode === 'solo' ? 'Solo vs AI' : 'Online 1v1'} · 10 min`;
+  document.getElementById('btn-end').style.display = (mode === 'online-guest') ? 'none' : 'block';
+  if (mode !== 'solo') showConnBadge(mode === 'online-host' ? 'You are HOST' : 'You are GUEST');
+  updateHud(); resizeCanvas();
+  keys = {}; pointer.active = false; sprintHeld = false;
+  joy.active = false; joy.x = 0; joy.y = 0; joyKnob.style.transform = 'translate(0,0)';
+  const overlay = document.getElementById('goal-overlay');
+  overlay.textContent = `KICK OFF! ${match.teams.you.name} vs ${match.teams.rival.name}`;
+  overlay.className = ''; void overlay.offsetWidth; overlay.classList.add('show', 'neutral');
+  setTimeout(() => {
+    match.goalPaused = false;
+    lastFrame = performance.now();
+    rafId = requestAnimationFrame(gameLoop);
+    if (mode === 'online-host') stateTimer = setInterval(hostBroadcastState, 50);
+    else if (mode === 'online-guest') inputTimer = setInterval(guestSendInput, 50);
+  }, 1200);
+}
+function autoAssignControllers() {
+  if (!match) return;
+  const ball = match.ball;
+  if (match.mode !== 'online-guest') assignNearest('you', 'p1', ball);
+  if (match.mode === 'online-host') assignNearest('rival', 'p2', ball);
+}
+function assignNearest(team, controllerId, ball) {
+  const outfield = match.entities.filter(e => e.team === team && e.role !== 'keeper');
+  const keeper = match.entities.find(e => e.team === team && e.role === 'keeper');
+  const candidates = outfield.slice();
+  if (keeper && Math.hypot(keeper.x - ball.x, keeper.y - ball.y) < 150) candidates.push(keeper);
+  if (!candidates.length) return;
+  let best = null, bestD = Infinity;
+  for (const e of candidates) {
+    const d = Math.hypot(e.x - ball.x, e.y - ball.y);
+    if (d < bestD) { bestD = d; best = e; }
+  }
+  const cur = match.entities.find(e => e.controlledBy === controllerId);
+  if (cur && candidates.includes(cur)) {
+    const dCur = Math.hypot(cur.x - ball.x, cur.y - ball.y);
+    if (dCur <= bestD + 25) best = cur;
+  }
+  match.entities.forEach(e => { if (e.controlledBy === controllerId) e.controlledBy = null; });
+  if (best) best.controlledBy = controllerId;
+}
+function updateHud() {
+  if (!match) return;
+  const localKey = match.mode === 'online-guest' ? 'rival' : 'you';
+  const oppKey = localKey === 'you' ? 'rival' : 'you';
+  const localTeam = match.teams[localKey];
+  const oppTeam = match.teams[oppKey];
+  document.getElementById('hud-you').textContent = localKey === 'you' ? match.score.you : match.score.rival;
+  document.getElementById('hud-rival').textContent = localKey === 'you' ? match.score.rival : match.score.you;
+  const badgeYou = document.getElementById('badge-you');
+  const badgeRival = document.getElementById('badge-rival');
+  badgeYou.textContent = localTeam.name; badgeYou.style.background = localTeam.badge; badgeYou.style.color = localTeam.badgeText;
+  badgeRival.textContent = oppTeam.name; badgeRival.style.background = oppTeam.badge; badgeRival.style.color = oppTeam.badgeText;
+  const t = Math.max(0, Math.ceil(match.timeRemaining));
+  const mm = Math.floor(t / 60), ss = (t % 60).toString().padStart(2, '0');
+  const timerEl = document.getElementById('hud-timer');
+  timerEl.textContent = `${mm}:${ss}`;
+  timerEl.classList.toggle('urgent', t <= 10 && t > 0);
+}
+function gameLoop(now) {
+  if (!match || !match.running) return;
+  const dt = Math.min((now - lastFrame) / 1000, 0.05);
+  lastFrame = now;
+  if (!match.goalPaused) {
+    if (match.mode !== 'online-guest') {
+      match.timeRemaining -= dt;
+      if (match.timeRemaining <= 0) { match.timeRemaining = 0; updateHud(); endMatch(); return; }
+      if (!match.halfTimeShown && match.timeRemaining <= HALF_TIME) {
+        match.halfTimeShown = true; match.goalPaused = true; startHalfBreak(); updateHud(); return;
+      }
+      update(dt); updateHud();
+    }
+  }
+  render();
+  rafId = requestAnimationFrame(gameLoop);
+}
+function startHalfBreak() {
+  const breakOverlay = document.getElementById('break-overlay');
+  match.breakLeft = HALF_BREAK;
+  const renderBreak = () => { breakOverlay.innerHTML = `<div class="big">HALF TIME</div><div class="small">Second half starts in ${match.breakLeft}s</div>`; };
+  renderBreak(); breakOverlay.classList.add('show');
+  match.breakTimer = setInterval(() => {
+    match.breakLeft--;
+    if (match.breakLeft <= 0) {
+      clearInterval(match.breakTimer); match.breakTimer = null;
+      breakOverlay.classList.remove('show'); resetBall();
+      match.goalPaused = false; lastFrame = performance.now();
+    } else renderBreak();
+  }, 1000);
+}
+function getLocalMoveVector(player) {
+  if (joy.active) { const m = Math.hypot(joy.x, joy.y); if (m > 0.15) return { x: joy.x, y: joy.y }; }
+  let mx = 0, my = 0;
+  if (keys['f'] || keys['arrowup']) my -= 1;
+  if (keys['b'] || keys['arrowdown']) my += 1;
+  if (keys['r'] || keys['arrowright']) mx += 1;
+  if (keys['l'] || keys['arrowleft']) mx -= 1;
+  if (mx !== 0 || my !== 0) { const l = Math.hypot(mx, my); return { x: mx / l, y: my / l }; }
+  if (pointer.active && player) {
+    const dx = pointer.x - player.x, dy = pointer.y - player.y;
+    const d = Math.hypot(dx, dy);
+    if (d > 8) return { x: dx / d, y: dy / d };
+  }
+  return { x: 0, y: 0 };
+}
+function update(dt) {
+  const ball = match.ball;
+  if (match.mode !== 'online-guest') autoAssignControllers();
+  const sprint = sprintHeld || !!keys['g'] || !!keys['shift'];
+  const p1 = match.entities.find(e => e.controlledBy === 'p1');
+  if (p1) { const mv = getLocalMoveVector(p1); applyPlayerInput(p1, mv.x, mv.y, sprint, dt); }
+  if (match.mode === 'online-host') {
+    const p2 = match.entities.find(e => e.controlledBy === 'p2');
+    if (p2) {
+      let rx = remoteInput.dx, ry = remoteInput.dy;
+      const m = Math.hypot(rx, ry); if (m > 1) { rx /= m; ry /= m; }
+      applyPlayerInput(p2, rx, ry, !!remoteInput.sprint, dt);
+    }
+  }
+  match.entities.forEach(e => { if (!e.controlledBy) updateAIPlayer(e, dt); });
+  match.entities.forEach(e => {
+    e.x += e.vx * dt; e.y += e.vy * dt;
+    e.x = clamp(e.x, e.radius, W - e.radius);
+    e.y = clamp(e.y, e.radius, H - e.radius);
+  });
+  ball.x += ball.vx * dt; ball.y += ball.vy * dt;
+  const friction = Math.pow(0.985, dt * 60);
+  ball.vx *= friction; ball.vy *= friction;
+  if (ball.y - ball.radius < 0) { ball.y = ball.radius; ball.vy = -ball.vy * 0.7; }
+  if (ball.y + ball.radius > H) { ball.y = H - ball.radius; ball.vy = -ball.vy * 0.7; }
+  if (ball.x - ball.radius < 0) {
+    if (ball.y > GOAL_TOP && ball.y < GOAL_BOTTOM) { scoreGoal('rival'); return; }
+    else { ball.x = ball.radius; ball.vx = -ball.vx * 0.7; }
+  }
+  if (ball.x + ball.radius > W) {
+    if (ball.y > GOAL_TOP && ball.y < GOAL_BOTTOM) { scoreGoal('you'); return; }
+    else { ball.x = W - ball.radius; ball.vx = -ball.vx * 0.7; }
+  }
+  match.entities.forEach(e => {
+    if (e.role === 'keeper') return;
+    const dx = ball.x - e.x, dy = ball.y - e.y;
+    const d = Math.hypot(dx, dy);
+    if (d < e.radius + ball.radius + 4) {
+      const ballSpeed = Math.hypot(ball.vx, ball.vy);
+      if (ballSpeed < 8) {
+        const eSpeed = Math.hypot(e.vx, e.vy);
+        const ang = eSpeed > 1 ? Math.atan2(e.vy, e.vx) : Math.atan2(-dy, -dx);
+        ball.x = e.x + Math.cos(ang) * (e.radius + ball.radius + 2);
+        ball.y = e.y + Math.sin(ang) * (e.radius + ball.radius + 2);
+        ball.vx = e.vx * 1.15; ball.vy = e.vy * 1.15;
+      }
+    }
+  });
+  match.entities.forEach(e => {
+    if (e.role !== 'keeper') return;
+    const dx = ball.x - e.x, dy = ball.y - e.y;
+    const d = Math.hypot(dx, dy);
+    if (d < e.radius + ball.radius + 4) {
+      const ballSpeed = Math.hypot(ball.vx, ball.vy);
+      if (ballSpeed > 5) {
+        const ang = Math.atan2(dy, dx);
+        ball.x = e.x + Math.cos(ang) * (e.radius + ball.radius + 4);
+        ball.y = e.y + Math.sin(ang) * (e.radius + ball.radius + 4);
+        ball.vx = -ball.vx * 0.5 + Math.cos(ang) * 200;
+        ball.vy = -ball.vy * 0.5 + Math.sin(ang) * 200;
+      }
+    }
+  });
+  let closestTeam = null, closestDist = Infinity;
+  match.entities.forEach(e => {
+    const d = Math.hypot(e.x - ball.x, e.y - ball.y);
+    if (d < closestDist) { closestDist = d; closestTeam = e.team; }
+  });
+  if (closestTeam === 'you') match.stats.youPossession += dt;
+  else match.stats.rivalPossession += dt;
+}
+function applyPlayerInput(player, mx, my, sprintWanted, dt) {
+  const isMoving = mx !== 0 || my !== 0;
+  const canSprint = sprintWanted && isMoving && player.stamina > 0;
+  if (canSprint) player.stamina = Math.max(0, player.stamina - SPRINT_DRAIN * dt);
+  else player.stamina = Math.min(STAMINA_MAX, player.stamina + STAMINA_RECOVER * dt);
+  const mult = player.team === 'you' ? match.youMult : match.rivalMult;
+  const speed = USER_SPEED * mult * (canSprint ? SPRINT_MULT : 1);
+  player.vx = mx * speed; player.vy = my * speed;
+}
+function moveToward(e, tx, ty, speed) {
+  const dx = tx - e.x, dy = ty - e.y;
+  const d = Math.hypot(dx, dy);
+  if (d < 2) { e.vx = 0; e.vy = 0; return; }
+  e.vx = (dx / d) * speed; e.vy = (dy / d) * speed;
+}
+function getFormationTarget(e, ball) {
+  const ballProgress = e.team === 'you' ? ball.x / W : (W - ball.x) / W;
+  const shift = (ballProgress - 0.5) * 220;
+  let tx = e.homeX + (e.team === 'you' ? shift : -shift);
+  let ty = e.homeY + (ball.y - H/2) * 0.5;
+  return { x: clamp(tx, 40, W - 40), y: clamp(ty, 40, H - 40) };
+}
+function findNearestAI(team, ball) {
+  let best = null, bestD = Infinity;
+  match.entities.forEach(e => {
+    if (e.team !== team || e.role === 'keeper' || e.controlledBy) return;
+    const d = Math.hypot(e.x - ball.x, e.y - ball.y);
+    if (d < bestD) { bestD = d; best = e; }
+  });
+  return best;
+}
+function updateAIPlayer(e, dt) {
+  const ball = match.ball;
+  const speedMult = e.team === 'you' ? match.youMult : match.rivalMult;
+  const baseSpeed = AI_SPEED * speedMult;
+  e.shootCooldown = Math.max(0, e.shootCooldown - dt);
+  if (e.role === 'keeper') {
+    const goalX = e.team === 'you' ? 22 : W - 22;
+    const targetY = clamp(ball.y, GOAL_TOP + 18, GOAL_BOTTOM - 18);
+    moveToward(e, goalX, targetY, KEEPER_SPEED * speedMult);
+    return;
+  }
+  const distToBall = Math.hypot(ball.x - e.x, ball.y - e.y);
+  const ballSpeed = Math.hypot(ball.vx, ball.vy);
+  const hasBall = distToBall < e.radius + ball.radius + 18 && ballSpeed < 15;
+  const oppGoalX = e.team === 'you' ? W - 30 : 30;
+  if (hasBall) {
+    const aimY = H/2 + (e.y < H/2 ? -1 : 1) * (GOAL_HALF * 0.5);
+    moveToward(e, oppGoalX, aimY, baseSpeed * 1.05);
+    if (Math.abs(e.x - oppGoalX) < 280 && e.shootCooldown <= 0) { aiShoot(e); e.shootCooldown = 2.5; }
+    return;
+  }
+  let chase = false;
+  if (match.mode === 'solo' && e.team === 'rival') { const chaser = findNearestAI('rival', ball); chase = (chaser === e); }
+  let target;
+  if (chase) {
+    const lead = Math.min(0.4, distToBall / 400);
+    target = { x: ball.x + ball.vx * lead, y: ball.y + ball.vy * lead };
+  } else target = getFormationTarget(e, ball);
+  moveToward(e, target.x, target.y, baseSpeed);
+}
+function aiShoot(e) {
+  const ball = match.ball;
+  const oppGoalX = e.team === 'you' ? W : 0;
+  const targetY = H/2 + (Math.random() - 0.5) * GOAL_HALF * 1.4;
+  const dx = oppGoalX - ball.x, dy = targetY - ball.y;
+  const d = Math.hypot(dx, dy) || 1;
+  ball.vx = (dx / d) * SHOT_SPEED; ball.vy = (dy / d) * SHOT_SPEED;
+  if (e.team === 'you') match.stats.youShots++; else match.stats.rivalShots++;
+}
+function scoreGoal(team) {
+  match.score[team]++;
+  updateHud();
+  match.goalPaused = true;
+  if (gameMode === 'online-host') netSend({ type: 'goal', team });
+  const overlay = document.getElementById('goal-overlay');
+  const scoringTeam = match.teams[team];
+  overlay.textContent = `⚽ GOAL! ${scoringTeam.name}`;
+  overlay.className = ''; void overlay.offsetWidth; overlay.classList.add('show', team);
+  setTimeout(() => { resetBall(); match.goalPaused = false; lastFrame = performance.now(); }, 1500);
+}
+function resetBall() {
+  match.ball.x = W/2; match.ball.y = H/2; match.ball.vx = 0; match.ball.vy = 0;
+  match.entities.forEach(e => { e.x = e.homeX; e.y = e.homeY; e.vx = 0; e.vy = 0; e.shootCooldown = 0; });
+  if (match.mode !== 'online-guest') autoAssignControllers();
+}
+function fillRoundRect(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath(); ctx.fill();
+}
+function drawPlayer(e) {
+  const r = e.radius, x = e.x, y = e.y;
+  const team = e.team === 'you' ? match.teams.you : match.teams.rival;
+  ctx.fillStyle = 'rgba(0,0,0,0.32)';
+  ctx.beginPath(); ctx.ellipse(x, y + r * 0.85, r * 1.15, r * 0.42, 0, 0, Math.PI * 2); ctx.fill();
+  let shirt, shorts;
+  if (e.role === 'keeper') { shirt = team.keeper || '#ffb74d'; shorts = '#2b2b2b'; }
+  else { shirt = team.shirt; shorts = team.shorts; }
+  const socks = '#ffffff'; const skin = '#f1c27d';
+  ctx.fillStyle = shorts;
+  fillRoundRect(x - r * 0.52, y + r * 0.15, r * 0.36, r * 0.72, r * 0.14);
+  fillRoundRect(x + r * 0.16, y + r * 0.15, r * 0.36, r * 0.72, r * 0.14);
+  ctx.fillStyle = socks;
+  fillRoundRect(x - r * 0.52, y + r * 0.68, r * 0.36, r * 0.24, r * 0.08);
+  fillRoundRect(x + r * 0.16, y + r * 0.68, r * 0.36, r * 0.24, r * 0.08);
+  ctx.fillStyle = shirt;
+  fillRoundRect(x - r * 0.96, y - r * 0.28, r * 0.32, r * 0.66, r * 0.14);
+  fillRoundRect(x + r * 0.64, y - r * 0.28, r * 0.32, r * 0.66, r * 0.14);
+  ctx.fillStyle = skin;
+  ctx.beginPath(); ctx.arc(x - r * 0.8, y + r * 0.44, r * 0.16, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(x + r * 0.8, y + r * 0.44, r * 0.16, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = shirt;
+  fillRoundRect(x - r * 0.62, y - r * 0.52, r * 1.24, r * 0.92, r * 0.25);
+  ctx.fillStyle = team.numberColor || '#ffffff';
+  ctx.font = `bold ${Math.max(8, Math.round(r * 0.78))}px sans-serif`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(String(e.number || ''), x, y - r * 0.06);
+  ctx.fillStyle = skin;
+  ctx.beginPath(); ctx.arc(x, y - r * 0.98, r * 0.52, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#3a2a1a';
+  ctx.beginPath(); ctx.ellipse(x, y - r * 1.22, r * 0.48, r * 0.28, 0, Math.PI, 0); ctx.fill();
+  if (e.role === 'keeper') {
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.arc(x - r * 0.8, y + r * 0.44, r * 0.2, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(x + r * 0.8, y + r * 0.44, r * 0.2, 0, Math.PI * 2); ctx.fill();
+  }
+  if (e.controlledBy) {
+    const col = e.controlledBy === 'p1' ? '#ffd54f' : '#00e5ff';
+    ctx.strokeStyle = col; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.ellipse(x, y + r * 0.85, r * 1.45, r * 0.55, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = col;
+    ctx.beginPath(); ctx.moveTo(x, y - r * 1.65); ctx.lineTo(x - r * 0.45, y - r * 2.25); ctx.lineTo(x + r * 0.45, y - r * 2.25); ctx.closePath(); ctx.fill();
+  }
+}
+function drawBall(b) {
+  ctx.fillStyle = 'rgba(0,0,0,0.35)';
+  ctx.beginPath(); ctx.ellipse(b.x, b.y + b.radius * 0.7, b.radius * 0.9, b.radius * 0.4, 0, 0, Math.PI * 2); ctx.fill();
+  const grad = ctx.createRadialGradient(b.x - b.radius * 0.35, b.y - b.radius * 0.35, b.radius * 0.15, b.x, b.y, b.radius);
+  grad.addColorStop(0, '#ffffff'); grad.addColorStop(1, '#cfcfcf');
+  ctx.fillStyle = grad;
+  ctx.beginPath(); ctx.arc(b.x, b.y, b.radius, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#222'; ctx.lineWidth = 1.2; ctx.stroke();
+  ctx.fillStyle = '#222';
+  const R = b.radius * 0.42;
+  ctx.beginPath();
+  for (let i = 0; i < 5; i++) {
+    const a = -Math.PI / 2 + i * Math.PI * 2 / 5;
+    const px = b.x + Math.cos(a) * R, py = b.y + Math.sin(a) * R;
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.closePath(); ctx.fill();
+  for (let i = 0; i < 5; i++) {
+    const a = -Math.PI / 2 + i * Math.PI * 2 / 5 + Math.PI / 5;
+    const px = b.x + Math.cos(a) * b.radius * 0.82;
+    const py = b.y + Math.sin(a) * b.radius * 0.82;
+    ctx.beginPath(); ctx.arc(px, py, b.radius * 0.17, 0, Math.PI * 2); ctx.fill();
+  }
+}
+function render() {
+  ctx.fillStyle = '#2d8a4a'; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = 'rgba(0,0,0,0.05)';
+  for (let i = 0; i < 8; i++) if (i % 2 === 0) ctx.fillRect(i * (W/8), 0, W/8, H);
+  ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(W/2, 0); ctx.lineTo(W/2, H); ctx.stroke();
+  ctx.beginPath(); ctx.arc(W/2, H/2, 70, 0, Math.PI * 2); ctx.stroke();
+  ctx.fillStyle = 'rgba(255,255,255,0.7)';
+  ctx.beginPath(); ctx.arc(W/2, H/2, 4, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+  ctx.strokeRect(0, H/2 - 120, 100, 240);
+  ctx.strokeRect(W - 100, H/2 - 120, 100, 240);
+  ctx.fillStyle = 'rgba(255,255,255,0.15)'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 3;
+  ctx.fillRect(0, GOAL_TOP, 26, GOAL_BOTTOM - GOAL_TOP);
+  ctx.strokeRect(0, GOAL_TOP, 26, GOAL_BOTTOM - GOAL_TOP);
+  ctx.fillRect(W - 26, GOAL_TOP, 26, GOAL_BOTTOM - GOAL_TOP);
+  ctx.strokeRect(W - 26, GOAL_TOP, 26, GOAL_BOTTOM - GOAL_TOP);
+  match.entities.forEach(drawPlayer);
+  drawBall(match.ball);
+  const localCtrl = match.mode === 'online-guest' ? 'p2' : 'p1';
+  const localPlayer = match.entities.find(e => e.controlledBy === localCtrl);
+  if (localPlayer) {
+    const barW = 130, barH = 14, barX = 12, barY = H - 26;
+    ctx.fillStyle = 'rgba(0,0,0,0.55)';
+    ctx.fillRect(barX - 2, barY - 2, barW + 4, barH + 4);
+    const pct = localPlayer.stamina / STAMINA_MAX;
+    ctx.fillStyle = pct > 0.3 ? '#4caf50' : '#f44336';
+    ctx.fillRect(barX, barY, barW * pct, barH);
+    ctx.fillStyle = '#fff'; ctx.font = 'bold 10px sans-serif';
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillText(localCtrl === 'p2' ? 'P2 STAMINA' : 'P1 STAMINA', barX + 6, barY + barH / 2);
+  }
+}
+function hostBroadcastState() {
+  if (!match || !match.running || gameMode !== 'online-host') return;
+  const ctrlP1Idx = match.entities.findIndex(e => e.controlledBy === 'p1');
+  const ctrlP2Idx = match.entities.findIndex(e => e.controlledBy === 'p2');
+  const entities = match.entities.map(e => [Math.round(e.x), Math.round(e.y)]);
+  netSend({
+    type: 'state', t: match.timeRemaining,
+    s: [match.score.you, match.score.rival],
+    b: [Math.round(match.ball.x), Math.round(match.ball.y)],
+    c: [ctrlP1Idx, ctrlP2Idx], e: entities,
+    g: match.goalPaused, h: match.halfTimeShown, br: match.breakLeft
+  });
+}
+function applySnapshot(msg) {
+  if (!match) return;
+  match.timeRemaining = msg.t;
+  match.score.you = msg.s[0]; match.score.rival = msg.s[1];
+  match.ball.x = msg.b[0]; match.ball.y = msg.b[1];
+  match.goalPaused = msg.g;
+  if (Array.isArray(msg.e)) {
+    msg.e.forEach((pos, i) => {
+      if (match.entities[i]) { match.entities[i].x = pos[0]; match.entities[i].y = pos[1]; }
+    });
+  }
+  match.entities.forEach(e => e.controlledBy = null);
+  if (msg.c[0] >= 0 && match.entities[msg.c[0]]) match.entities[msg.c[0]].controlledBy = 'p1';
+  if (msg.c[1] >= 0 && match.entities[msg.c[1]]) match.entities[msg.c[1]].controlledBy = 'p2';
+  updateHud();
+  if (msg.h && msg.br > 0) {
+    const breakOverlay = document.getElementById('break-overlay');
+    breakOverlay.innerHTML = `<div class="big">HALF TIME</div><div class="small">Second half starts in ${msg.br}s</div>`;
+    breakOverlay.classList.add('show');
+  } else {
+    document.getElementById('break-overlay').classList.remove('show');
+  }
+}
+function guestSendInput() {
+  if (!match || !match.running || gameMode !== 'online-guest') return;
+  const p2 = match.entities.find(e => e.controlledBy === 'p2');
+  const mv = p2 ? getLocalMoveVector(p2) : { x: 0, y: 0 };
+  netSend({ type: 'input', dx: mv.x, dy: mv.y, sprint: sprintHeld || !!keys['g'] || !!keys['shift'] });
+}
+function endMatch() {
+  if (!match || !match.running) return;
+  match.running = false;
+  if (rafId) cancelAnimationFrame(rafId);
+  if (match.breakTimer) { clearInterval(match.breakTimer); match.breakTimer = null; }
+  if (stateTimer) { clearInterval(stateTimer); stateTimer = null; }
+  if (inputTimer) { clearInterval(inputTimer); inputTimer = null; }
+  document.getElementById('break-overlay').classList.remove('show');
+  const overlay = document.getElementById('goal-overlay');
+  overlay.textContent = 'FULL TIME'; overlay.className = ''; void overlay.offsetWidth;
+  overlay.classList.add('show', 'neutral');
+  if (gameMode === 'online-host') netSend({ type: 'match_end', you: match.score.you, rival: match.score.rival, stats: match.stats });
+  setTimeout(() => showResultFromValues(match.score.you, match.score.rival, match.stats, gameMode), 1400);
+}
+function showResultFromValues(you, rival, stats, mode) {
+  showScreen('screen-result');
+  document.getElementById('final-score').textContent = `${you} - ${rival}`;
+  let title, text;
+  if (you > rival) { title = '🏆 Victory!'; text = `You won ${you}–${rival}!`; }
+  else if (you < rival) { title = '😞 Defeat'; text = `You lost ${you}–${rival}.`; }
+  else { title = '🤝 Draw'; text = `A ${you}–${rival} draw.`; }
+  if (match) {
+    const localKey = mode === 'online-guest' ? 'rival' : 'you';
+    const localTeam = match.teams[localKey];
+    const oppTeam = match.teams[localKey === 'you' ? 'rival' : 'you'];
+    text += ` (${localTeam.name} vs ${oppTeam.name})`;
+  }
+  document.getElementById('result-title').textContent = title;
+  document.getElementById('result-text').textContent = text;
+  const total = Math.max(1, (stats?.youPossession || 0) + (stats?.rivalPossession || 0));
+  const youPct = stats ? Math.round((stats.youPossession / total) * 100) : 50;
+  const rivalPct = 100 - youPct;
+  let quizInfo = '';
+  if (mode === 'solo') quizInfo = `<div class="label">Quiz correct</div><div class="val">${state.p1Correct} / ${TOTAL_QUESTIONS_SOLO}</div>`;
+  else if (mode === 'online-guest') quizInfo = `<div class="label">Your quiz</div><div class="val">${state.p2Correct} / ${Q_PER_PLAYER_ONLINE}</div><div class="label">Opponent quiz</div><div class="val">${state.p1Correct} / ${Q_PER_PLAYER_ONLINE}</div>`;
+  else quizInfo = `<div class="label">Your quiz</div><div class="val">${state.p1Correct} / ${Q_PER_PLAYER_ONLINE}</div><div class="label">Opponent quiz</div><div class="val">${state.p2Correct} / ${Q_PER_PLAYER_ONLINE}</div>`;
+  document.getElementById('stats').innerHTML = `
+    <div class="label">Possession</div><div class="val">${youPct}% – ${rivalPct}%</div>
+    <div class="label">Shots</div><div class="val">${stats?.youShots || 0} – ${stats?.rivalShots || 0}</div>
+    ${quizInfo}`;
+}
+window.addEventListener('keydown', e => {
+  const k = e.key.toLowerCase(); keys[k] = true;
+  if (['arrowup','arrowdown','arrowleft','arrowright'].includes(k)) e.preventDefault();
+  if (!match || !match.running) return;
+  if (k === 's') { e.preventDefault(); localShoot(); }
+  else if (k === 'p') { e.preventDefault(); localPass(); }
+  else if (k === 'g') { e.preventDefault(); }
+});
+window.addEventListener('keyup', e => {
+  const k = e.key.toLowerCase(); keys[k] = false;
+  if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') keys['shift'] = false;
+});
+function toCanvasCoords(clientX, clientY) {
+  const rect = canvas.getBoundingClientRect();
+  return { x: (clientX - rect.left) / rect.width * W, y: (clientY - rect.top) / rect.height * H };
+}
+canvas.addEventListener('pointerdown', e => {
+  e.preventDefault(); pointer.active = true;
+  const p = toCanvasCoords(e.clientX, e.clientY); pointer.x = p.x; pointer.y = p.y;
+  canvas.setPointerCapture(e.pointerId);
+});
+canvas.addEventListener('pointermove', e => {
+  if (!pointer.active) return;
+  const p = toCanvasCoords(e.clientX, e.clientY); pointer.x = p.x; pointer.y = p.y;
+});
+canvas.addEventListener('pointerup', () => { pointer.active = false; });
+canvas.addEventListener('pointercancel', () => { pointer.active = false; });
+function localShoot() {
+  if (!match || match.goalPaused) return;
+  if (gameMode === 'online-guest') netSend({ type: 'action', action: 'shoot' });
+  else shootFor('p1');
+}
+function localPass() {
+  if (!match || match.goalPaused) return;
+  if (gameMode === 'online-guest') netSend({ type: 'action', action: 'pass' });
+  else passFor('p1');
+}
+function getEntityByController(id) { return match.entities.find(e => e.controlledBy === id); }
+function shootFor(controllerId) {
+  if (!match || match.goalPaused) return;
+  const player = getEntityByController(controllerId);
+  if (!player) return;
+  const ball = match.ball;
+  const dx = ball.x - player.x, dy = ball.y - player.y;
+  if (Math.hypot(dx, dy) < player.radius + ball.radius + 34) {
+    const oppGoalX = player.team === 'you' ? W : 0;
+    const targetY = H/2 + (Math.random() - 0.5) * GOAL_HALF * 1.3;
+    const tdx = oppGoalX - ball.x, tdy = targetY - ball.y;
+    const td = Math.hypot(tdx, tdy) || 1;
+    ball.vx = (tdx / td) * SHOT_SPEED; ball.vy = (tdy / td) * SHOT_SPEED;
+    if (player.team === 'you') match.stats.youShots++; else match.stats.rivalShots++;
+  }
+}
+function passFor(controllerId) {
+  if (!match || match.goalPaused) return;
+  const player = getEntityByController(controllerId);
+  if (!player) return;
+  const ball = match.ball;
+  const dx = ball.x - player.x, dy = ball.y - player.y;
+  if (Math.hypot(dx, dy) > player.radius + ball.radius + 34) return;
+  const teammates = match.entities.filter(e => e.team === player.team && e !== player && e.role !== 'keeper');
+  if (!teammates.length) return;
+  let best = null, bestScore = -Infinity;
+  const attackDir = player.team === 'you' ? 1 : -1;
+  teammates.forEach(t => {
+    const td = Math.hypot(t.x - ball.x, t.y - ball.y);
+    const ahead = (t.x - ball.x) * attackDir;
+    const score = ahead * 0.5 - td * 0.2;
+    if (score > bestScore) { bestScore = score; best = t; }
+  });
+  if (!best) return;
+  const pdx = best.x - ball.x, pdy = best.y - ball.y;
+  const pd = Math.hypot(pdx, pdy) || 1;
+  const speed = Math.min(PASS_SPEED, 200 + pd * 1.1);
+  ball.vx = (pdx / pd) * speed; ball.vy = (pdy / pd) * speed;
+}
+const btnShoot = document.getElementById('btn-shoot');
+const btnPass = document.getElementById('btn-pass');
+btnShoot.addEventListener('pointerdown', e => { e.preventDefault(); localShoot(); });
+btnPass.addEventListener('pointerdown', e => { e.preventDefault(); localPass(); });
+document.getElementById('btn-end').addEventListener('click', () => {
+  if (match && match.running) { match.timeRemaining = 0; endMatch(); }
+});
+function resizeCanvas() {
+  const container = document.getElementById('pitch-container');
+  const w = container.clientWidth, h = container.clientHeight;
+  const aspect = W / H;
+  let cw, ch;
+  if (w / h > aspect) { ch = h; cw = ch * aspect; } else { cw = w; ch = cw / aspect; }
+  canvas.style.width = cw + 'px'; canvas.style.height = ch + 'px';
+}
+window.addEventListener('resize', resizeCanvas);
+document.getElementById('btn-fullscreen').addEventListener('click', () => {
+  if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
+  else document.exitFullscreen();
+});
+function backToLobby() {
+  clearQuizTimer(); showScreen('screen-start');
+  if (match) { match.running = false; match = null; }
+  if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+  joy.active = false; joy.x = 0; joy.y = 0; joyKnob.style.transform = 'translate(0,0)';
+  netClose();
+}
+document.getElementById('btn-solo').addEventListener('click', () => { netClose(); startSolo(); });
+document.getElementById('btn-restart').addEventListener('click', backToLobby);
+document.getElementById('btn-cannot-back').addEventListener('click', backToLobby);
+resizeCanvas();
+</script>
+</body>
+</html>
