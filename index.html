@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>⚽ Math Football — Both Players Play!</title>
+<title>⚽ Math Football — Keeper Control Fixed</title>
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <style>
@@ -28,60 +28,54 @@
     padding: 6px 10px; font-size: 1rem; cursor: pointer;
   }
   .screen { display: none; flex-direction: column; flex: 1; min-height: 0; }
-  .screen.active { display: flex; animation: fade .3s ease; }
-  @keyframes fade {
-    from { opacity: 0; transform: translateY(8px); }
-    to   { opacity: 1; transform: none; }
-  }
+  .screen.active { display: flex; animation: fade .25s ease; }
+  @keyframes fade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
   .screen.center { justify-content: center; align-items: center; text-align: center; }
-  h1 { font-size: clamp(1.8rem, 4vw, 3rem); margin-bottom: clamp(8px, 1.5vh, 16px); }
-  p { font-size: clamp(.95rem, 1.6vw, 1.15rem); opacity: .92; line-height: 1.6; max-width: 580px; }
-  button {
-    cursor: pointer; border: none; font-family: inherit; font-weight: 700;
-    border-radius: 12px; transition: transform .08s, background .15s;
-  }
+  h1 { font-size: clamp(1.6rem, 3.5vw, 2.5rem); margin-bottom: 8px; }
+  p { font-size: clamp(.85rem, 1.4vw, 1.05rem); opacity: .92; line-height: 1.5; max-width: 580px; }
+  button { cursor: pointer; border: none; font-family: inherit; font-weight: 700; border-radius: 12px; transition: transform .08s, background .15s; }
   button:active { transform: scale(.96); }
+
   .menu-cards {
-    display: grid; grid-template-columns: 1fr 1fr;
-    gap: clamp(10px, 2vw, 20px); width: 100%; max-width: 680px;
-    margin-top: clamp(16px, 2.5vh, 28px);
+    display: grid; grid-template-columns: repeat(3, 1fr);
+    gap: 10px; width: 100%; max-width: 780px;
+    margin-top: clamp(12px, 2vh, 22px);
   }
-  @media (max-width: 560px) { .menu-cards { grid-template-columns: 1fr; } }
+  @media (max-width: 700px) { .menu-cards { grid-template-columns: 1fr; } }
   .menu-card {
-    background: rgba(0,0,0,.38);
+    background: rgba(0,0,0,.4);
     border: 2px solid rgba(255,255,255,.18);
-    border-radius: 16px; padding: clamp(16px, 2.2vw, 24px);
-    display: flex; flex-direction: column; gap: 10px;
-    text-align: left; transition: transform .12s, border-color .2s;
+    border-radius: 14px; padding: 14px;
+    display: flex; flex-direction: column; gap: 8px;
+    text-align: left;
   }
-  .menu-card h2 { font-size: clamp(1.05rem, 2vw, 1.35rem); display: flex; align-items: center; gap: 8px; }
-  .menu-card .desc { font-size: clamp(.8rem, 1.3vw, .95rem); opacity: .85; line-height: 1.45; flex: 1; }
+  .menu-card h2 { font-size: clamp(.95rem, 1.6vw, 1.15rem); display: flex; align-items: center; gap: 6px; }
+  .menu-card .desc { font-size: clamp(.72rem, 1.1vw, .85rem); opacity: .85; line-height: 1.4; flex: 1; }
   .card-btn {
-    width: 100%; padding: 14px 16px;
-    font-size: clamp(.9rem, 1.5vw, 1.05rem);
-    border-radius: 12px; letter-spacing: 1px; text-align: center; margin-top: 6px;
+    width: 100%; padding: 11px; font-size: clamp(.82rem, 1.3vw, .95rem);
+    border-radius: 10px; letter-spacing: 1px;
   }
-  .card-btn.solo { background: #2ecc71; color: #06210f; box-shadow: 0 4px 0 #1f9d55; }
-  .card-btn.online { background: linear-gradient(135deg, #9b59b6, #8e44ad); color: #fff; box-shadow: 0 4px 0 #6c3483; }
+  .card-btn.solo { background: #2ecc71; color: #06210f; box-shadow: 0 3px 0 #1f9d55; }
+  .card-btn.local { background: #f39c12; color: #06210f; box-shadow: 0 3px 0 #b9770e; }
+  .card-btn.online { background: linear-gradient(135deg, #9b59b6, #8e44ad); color: #fff; box-shadow: 0 3px 0 #6c3483; }
 
   #online-modal {
     position: fixed; inset: 0;
-    background: rgba(3,12,8,.78); backdrop-filter: blur(6px);
+    background: rgba(3,12,8,.82); backdrop-filter: blur(6px);
     display: none; align-items: center; justify-content: center;
     z-index: 200; padding: 16px;
   }
   #online-modal.show { display: flex; }
   .modal-box {
-    width: 100%; max-width: 460px;
-    background: #131b2e; border: 2px solid #2b3757;
-    border-radius: 18px; padding: 22px;
-    box-shadow: 0 24px 60px rgba(0,0,0,.8);
-    color: #e8ecf8; position: relative; text-align: left;
+    width: 100%; max-width: 440px; background: #131b2e;
+    border: 2px solid #2b3757; border-radius: 18px;
+    padding: 20px; box-shadow: 0 24px 60px rgba(0,0,0,.8);
+    color: #e8ecf8; text-align: left;
   }
-  .modal-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
-  .modal-header h3 { font-size: 1.15rem; display: flex; align-items: center; gap: 8px; color: #fff; }
-  .modal-close { background: transparent; color: #9aa5c4; font-size: 1.4rem; padding: 2px 8px; line-height: 1; }
-  .modal-sub { font-size: .88rem; color: #a9b4d0; margin-bottom: 16px; line-height: 1.4; }
+  .modal-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+  .modal-header h3 { font-size: 1.05rem; color: #fff; }
+  .modal-close { background: transparent; color: #9aa5c4; font-size: 1.4rem; padding: 2px 8px; }
+  .modal-sub { font-size: .82rem; color: #a9b4d0; margin-bottom: 14px; line-height: 1.4; }
   .btn-create-room {
     width: 100%; background: linear-gradient(135deg, #b06ef7, #9b51e0);
     color: #fff; padding: 14px; font-size: 1rem;
@@ -102,13 +96,13 @@
     margin-top: 14px; padding: 10px 12px;
     background: rgba(155,89,182,.16);
     border: 1px solid rgba(176,110,247,.45);
-    border-radius: 10px; font-size: .9rem; color: #e2d1f7;
+    border-radius: 10px; font-size: .85rem; color: #e2d1f7;
     display: none; text-align: center; line-height: 1.5;
   }
   .room-status.show { display: block; }
   .room-status.error { background: rgba(239,83,80,.16); border-color: rgba(239,83,80,.55); color: #ffb4b0; }
   .room-status.success { background: rgba(67,160,71,.16); border-color: rgba(102,187,106,.55); color: #a5d6a7; }
-  .room-code-display { font-size: 1.8rem; font-weight: 900; letter-spacing: 8px; color: #ffd54f; margin: 6px 0; }
+  .room-code-display { font-size: 1.7rem; font-weight: 900; letter-spacing: 8px; color: #ffd54f; margin: 6px 0; }
   .conn-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #666; margin-right: 6px; vertical-align: middle; }
   .conn-dot.on { background: #4caf50; box-shadow: 0 0 8px #4caf50; }
   .conn-dot.wait { background: #ffb300; animation: pulse 1s infinite; }
@@ -118,25 +112,23 @@
   .btn-retry { background: #ffd54f; color: #06210f; box-shadow: 0 3px 0 #c8a62d; }
   .btn-cancel { background: rgba(255,255,255,.15); color: #fff; border: 2px solid rgba(255,255,255,.3); }
   .modal-footer {
-    margin-top: 16px; padding-top: 12px; border-top: 1px solid #263250;
-    font-size: .72rem; color: #7f8ca8; line-height: 1.45;
+    margin-top: 14px; padding-top: 10px; border-top: 1px solid #263250;
+    font-size: .7rem; color: #7f8ca8; line-height: 1.4;
   }
 
-  /* Connection badge in quiz/match */
   .conn-badge {
     position: fixed; top: 8px; left: 50%; transform: translateX(-50%);
     padding: 4px 12px; font-size: .7rem; font-weight: 700;
     background: rgba(0,0,0,.65); border-radius: 999px;
-    display: none; z-index: 90;
-    color: #a5d6a7; border: 1px solid #66bb6a;
+    display: none; z-index: 90; color: #a5d6a7; border: 1px solid #66bb6a;
   }
   .conn-badge.show { display: block; }
-  .conn-badge .dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #4caf50; margin-right: 5px; }
 
   .phase-tag {
-    text-align: center; font-size: clamp(.7rem, 1.2vw, .85rem);
+    text-align: center; font-size: clamp(.75rem, 1.25vw, .9rem);
     letter-spacing: 2px; text-transform: uppercase;
     color: #ffd54f; margin-bottom: clamp(4px, .8vh, 10px); flex-shrink: 0;
+    font-weight: 800;
   }
   .quiz-wrap {
     display: flex; flex-direction: column; justify-content: center;
@@ -156,11 +148,8 @@
     margin: clamp(6px, 1vh, 14px) 0; flex-shrink: 0;
     letter-spacing: 1px;
   }
-  .question.flash { animation: qFlash .2s ease; }
-  @keyframes qFlash {
-    0%   { transform: scale(.94); opacity: .5; }
-    100% { transform: scale(1);   opacity: 1; }
-  }
+  .question.flash { animation: qFlash .18s ease; }
+  @keyframes qFlash { 0% { transform: scale(.95); opacity: .6; } 100% { transform: scale(1); opacity: 1; } }
   .answers { display: flex; flex-direction: column; gap: clamp(8px, 1.2vh, 14px); flex-shrink: 0; }
   .answer-btn {
     width: 100%; background: rgba(255,255,255,.16); color: #fff;
@@ -193,22 +182,19 @@
   .wait-box {
     background: rgba(0,0,0,.4);
     border: 2px solid rgba(255,255,255,.2);
-    border-radius: 16px; padding: 28px 24px;
-    max-width: 460px; width: 100%;
+    border-radius: 16px; padding: 24px; max-width: 460px; width: 100%;
   }
-  .wait-box h2 { color: #ffd54f; margin-bottom: 10px; font-size: 1.4rem; }
-  .wait-box p { margin: 0 auto; font-size: .95rem; }
-  .wait-box .big-score { font-size: 2.4rem; font-weight: 900; color: #ffd54f; margin: 10px 0; }
+  .wait-box h2 { color: #ffd54f; margin-bottom: 10px; font-size: 1.3rem; }
+  .wait-box .big-score { font-size: 2rem; font-weight: 900; color: #ffd54f; margin: 8px 0; }
   .wait-box .team-reward {
-    margin-top: 10px; padding: 10px;
+    margin-top: 10px; padding: 8px;
     background: rgba(255,215,79,.12);
     border: 2px solid rgba(255,215,79,.4);
-    border-radius: 10px; font-size: 1.05rem;
+    border-radius: 10px; font-size: 1rem;
   }
-  .wait-box .team-reward b { color: #ffd54f; }
   #btn-cannot-back {
-    margin-top: 16px; background: #ffd54f; color: #06210f;
-    padding: 12px 22px; box-shadow: 0 4px 0 #c8a62d; width: 100%;
+    margin-top: 14px; background: #ffd54f; color: #06210f;
+    padding: 10px 20px; box-shadow: 0 4px 0 #c8a62d; width: 100%;
   }
 
   #screen-match { gap: clamp(4px, .8vh, 10px); }
@@ -218,8 +204,7 @@
   }
   .hud-team {
     display: flex; align-items: center; gap: 8px;
-    padding: 4px 10px; background: rgba(0,0,0,.4);
-    border-radius: 10px;
+    padding: 4px 10px; background: rgba(0,0,0,.4); border-radius: 10px;
   }
   .hud-team.right { justify-content: flex-end; }
   .hud-badge {
@@ -229,9 +214,8 @@
   }
   .hud-score { font-size: clamp(1.2rem, 2.6vw, 1.8rem); font-weight: 900; color: #ffd54f; }
   .hud-timer {
-    font-size: clamp(1rem, 2.2vw, 1.5rem); font-weight: 900;
-    color: #ffd54f; background: rgba(0,0,0,.5);
-    border-radius: 10px; padding: 4px 14px;
+    font-size: clamp(1rem, 2.2vw, 1.5rem); font-weight: 900; color: #ffd54f;
+    background: rgba(0,0,0,.5); border-radius: 10px; padding: 4px 14px;
     min-width: 76px; text-align: center; letter-spacing: 1px;
   }
   .hud-timer.urgent { color: #ff5252; animation: pulse 1s infinite; }
@@ -295,8 +279,9 @@
   #break-overlay .big { font-size: clamp(1.6rem, 4.5vw, 2.8rem); letter-spacing: 3px; }
   #break-overlay .small { font-size: clamp(.95rem, 1.8vw, 1.2rem); opacity: .85; }
   #hint {
-    text-align: center; font-size: clamp(.62rem, 1.05vw, .8rem);
-    opacity: .85; flex-shrink: 0; line-height: 1.5; padding: 0 4px;
+    text-align: center; font-size: clamp(.68rem, 1.15vw, .85rem);
+    opacity: .9; flex-shrink: 0; line-height: 1.5; padding: 4px 6px;
+    background: rgba(0,0,0,.3); border-radius: 8px;
   }
   #hint b { color: #ffd54f; }
   #controls { display: flex; gap: 6px; flex-shrink: 0; }
@@ -308,9 +293,8 @@
   #btn-shoot { background: #ffd54f; color: #06210f; box-shadow: 0 4px 0 #c8a62d; flex: 1.3; }
   .final-score { font-size: clamp(2.4rem, 8vw, 4.5rem); font-weight: 900; color: #ffd54f; margin: clamp(12px, 2vh, 24px) 0; }
   .stats {
-    margin-top: 12px; font-size: clamp(.85rem, 1.4vw, 1rem);
-    opacity: .9; display: grid; grid-template-columns: auto auto;
-    gap: 6px 20px; text-align: left;
+    margin-top: 12px; font-size: clamp(.85rem, 1.4vw, 1rem); opacity: .9;
+    display: grid; grid-template-columns: auto auto; gap: 6px 20px; text-align: left;
   }
   .stats .label { opacity: .7; }
   .stats .val { font-weight: 700; color: #ffd54f; text-align: right; }
@@ -327,21 +311,27 @@
 <div id="app">
   <button id="btn-fullscreen" title="Toggle fullscreen">⛶</button>
   <div id="quiz-toast" class="quiz-toast"></div>
-  <div id="conn-badge" class="conn-badge"><span class="dot"></span><span id="conn-text">Connected</span></div>
+  <div id="conn-badge" class="conn-badge"><span id="conn-text">Connected</span></div>
 
   <section id="screen-start" class="screen center active">
     <h1>⚽ Math Football</h1>
-    <p>Answer 5 math questions (fractions, negatives, division).<br>
-       5 correct → PSG / Real Madrid · 4 correct → Al Nassr / Chelsea · 3 correct → Barcelona / Manchester City · 1–2 correct → can't play match.</p>
+    <p>5 questions → team reward → 10-min match.<br>
+       5/5 → PSG/RM · 4/5 → Al Nassr/Chelsea · 3/5 → Barça/City · 1-2/5 → can't play.<br>
+       <b>Keeper control:</b> when ball is near your keeper, you control the keeper!</p>
     <div class="menu-cards">
       <div class="menu-card">
-        <h2>🎯 Solo Practice</h2>
-        <div class="desc">Answer 5 questions then play 10 minutes vs AI. Keys: F front · B behind · R right · L left · S shoot · P pass · G sprint.</div>
+        <h2>🎯 Solo</h2>
+        <div class="desc">vs AI. <b>F/B/R/L</b> move · <b>S</b> shoot · <b>P</b> pass · <b>G</b> sprint · Touch joystick.</div>
         <button class="card-btn solo" id="btn-solo">START SOLO</button>
       </div>
       <div class="menu-card">
-        <h2>🌐 Online 1v1 · Code Room</h2>
-        <div class="desc">Both players answer the SAME 5 questions from the room code. Fast P2P via WebRTC (MQTT fallback). Both players play!</div>
+        <h2>👥 Local 2P</h2>
+        <div class="desc">2 players on ONE device. <b>P1:</b> F/B/R/L + S/P/G. <b>P2:</b> Arrows + . / , / /.</div>
+        <button class="card-btn local" id="btn-local">START LOCAL 2P</button>
+      </div>
+      <div class="menu-card">
+        <h2>🌐 Online 1v1</h2>
+        <div class="desc">Play vs friend on another device/tab. Share 4-letter code. Fast P2P + BroadcastChannel + MQTT.</div>
         <button class="card-btn online" id="btn-open-online">PLAY VS FRIEND</button>
       </div>
     </div>
@@ -350,10 +340,10 @@
   <div id="online-modal">
     <div class="modal-box">
       <div class="modal-header">
-        <h3>🌐 Online 1v1 · Both Play</h3>
+        <h3>🌐 Online 1v1 · Fast Connect</h3>
         <button class="modal-close" id="btn-close-modal">×</button>
       </div>
-      <div class="modal-sub">Create a room, share the 4-letter code, and your friend joins. Both players get the same 5 questions.</div>
+      <div class="modal-sub">Create a room, share the code, friend joins with the same code.</div>
       <button class="btn-create-room" id="btn-create-room">+ Create Room (Host)</button>
       <div class="join-row">
         <input id="input-room-code" type="text" maxlength="4" placeholder="CODE" autocomplete="off" spellcheck="false">
@@ -365,7 +355,7 @@
         <button class="btn-cancel" id="btn-cancel">Cancel</button>
       </div>
       <div class="modal-footer">
-        Primary: PeerJS (WebRTC direct). Fallback: MQTT over WebSocket (port 443). Both auto-retry.
+        Works between 2 tabs on same PC (instant via BroadcastChannel), or 2 devices via PeerJS/MQTT.
       </div>
     </div>
   </div>
@@ -388,7 +378,7 @@
       <h2 id="wait-title">Quiz Complete!</h2>
       <div class="big-score" id="wait-score">0 / 5</div>
       <div class="team-reward" id="wait-team"></div>
-      <p id="wait-text" style="margin-top:12px">Waiting for opponent to finish…</p>
+      <p id="wait-text" style="margin-top:10px;font-size:.9rem">Waiting for opponent…</p>
     </div>
   </section>
 
@@ -439,13 +429,13 @@
 
 <script>
 /* =========================================================
-   MATH FOOTBALL — BOTH PLAYERS CAN PLAY!
-   KEY FIX: Both host and guest generate the SAME 5 questions
-   locally from the room code (no network transmission needed)
+   MATH FOOTBALL — KEEPER CONTROL FIXED
+   - Ball near keeper (< 140px) → keeper is auto-controlled!
+   - Works in ALL modes (Solo, Local 2P, Online Host/Guest)
+   - Local 2P: P1 auto-switches to nearest player/keeper too
    ========================================================= */
 
-const ANSWER_DELAY = 200;
-const TOTAL_QUESTIONS_SOLO = 5;
+const ANSWER_DELAY = 160;
 const Q_PER_PLAYER_ONLINE = 5;
 const W = 800, H = 500;
 const GOAL_HALF = 70;
@@ -463,6 +453,9 @@ const PASS_SPEED = 360;
 const STAMINA_MAX = 100;
 const SPRINT_DRAIN = 5;
 const STAMINA_RECOVER = 15;
+
+/* ★ Keeper control radius — ball within this distance of keeper forces keeper control ★ */
+const KEEPER_CONTROL_RADIUS = 140;
 
 const ICE_CFG = {
   iceServers: [
@@ -489,26 +482,33 @@ let state = {
   hostTeamName: 'PSG', guestTeamName: 'Real Madrid',
   quizQuestions: [],
   localQuizDone: false,
-  waitTimer: null
+  waitTimer: null,
+  currentLocalPlayer: 1,
+  p1Questions: [],
+  p2Questions: []
 };
+
 let match = null;
 let keys = {};
 let pointer = { active: false, x: 0, y: 0 };
-let rafId = null, lastFrame = 0, sprintHeld = false;
+let rafId = null, lastFrame = 0;
+let sprintHeld = false;
 
 const joystickEl = document.getElementById('joystick');
 const joyKnob = document.getElementById('joy-knob');
 let joy = { active: false, x: 0, y: 0, id: null };
 
-let netMode = null, currentRole = null, connected = false, remoteReady = false;
+let netMode = null, currentRole = null, remoteReady = false;
 let localQuizDone = false, remoteQuizDone = false, remoteCorrect = 0;
 let remoteInput = { dx: 0, dy: 0, sprint: false };
 let stateTimer = null, inputTimer = null, quizAdvanceTimer = null;
+let resendTimer = null;
 let roomCode = null;
+let myClientId = 'mfc_' + Math.random().toString(16).slice(2, 10);
+let bc = null;
 let peerjsPeer = null, peerjsConn = null;
 let mqttClient = null, mqttTopic = null;
-let myClientId = 'mfc_' + Math.random().toString(16).slice(2, 10);
-let hostPresenceTimer = null, guestRetryTimer = null, guestTimeoutTimer = null;
+let presenceTimer = null, guestRetryTimer = null, connectTimeout = null;
 
 function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
 function showScreen(id) {
@@ -524,27 +524,22 @@ function simplifyFraction(num, den) {
   if (den === 1) return String(num);
   return `${num}/${den}`;
 }
-function clearQuizTimer() {
-  if (quizAdvanceTimer) { clearTimeout(quizAdvanceTimer); quizAdvanceTimer = null; }
-}
+function clearQuizTimer() { if (quizAdvanceTimer) { clearTimeout(quizAdvanceTimer); quizAdvanceTimer = null; } }
+function clearResend() { if (resendTimer) { clearInterval(resendTimer); resendTimer = null; } }
 function showQuizToast(text, good) {
   const t = document.getElementById('quiz-toast');
   if (!t) return;
   t.textContent = text;
   t.className = 'quiz-toast show ' + (good ? 'good' : 'bad');
   clearTimeout(showQuizToast._t);
-  showQuizToast._t = setTimeout(() => { t.className = 'quiz-toast'; }, 550);
+  showQuizToast._t = setTimeout(() => { t.className = 'quiz-toast'; }, 500);
 }
 function showConnBadge(text) {
-  const b = document.getElementById('conn-badge');
   document.getElementById('conn-text').textContent = text;
-  b.classList.add('show');
+  document.getElementById('conn-badge').classList.add('show');
 }
-function hideConnBadge() {
-  document.getElementById('conn-badge').classList.remove('show');
-}
+function hideConnBadge() { document.getElementById('conn-badge').classList.remove('show'); }
 
-/* ===== Seeded RNG ===== */
 function mulberry32(a) {
   return function() {
     a |= 0; a = a + 0x6D2B79F5 | 0;
@@ -602,7 +597,6 @@ function showCannotMatch(score, total, text) {
   document.getElementById('cannot-text').textContent = text;
 }
 
-/* ===== Question generator (seeded) ===== */
 function makeQuestion(rng) {
   const type = randIntRng(rng, 0, 5);
   let text, answerStr, wrongCandidates;
@@ -676,15 +670,13 @@ function makeQuestion(rng) {
   }
   return { text, answer: answerStr, options: shuffleRng([answerStr, ...wrongs], rng) };
 }
-
-function generateQuestions(seed) {
+function generateQuestions(seed, count) {
   const rng = mulberry32(seed);
   const arr = [];
-  for (let i = 0; i < Q_PER_PLAYER_ONLINE; i++) arr.push(makeQuestion(rng));
+  for (let i = 0; i < count; i++) arr.push(makeQuestion(rng));
   return arr;
 }
 
-/* ===== Joystick ===== */
 function updateJoy(e) {
   const rect = joystickEl.getBoundingClientRect();
   const cx = rect.left + rect.width / 2, cy = rect.top + rect.height / 2;
@@ -715,7 +707,9 @@ function endJoy(e) {
 joystickEl.addEventListener('pointerup', endJoy);
 joystickEl.addEventListener('pointercancel', endJoy);
 
-/* ===== Network ===== */
+/* =========================================================
+   NETWORK LAYER
+   ========================================================= */
 const modalEl = document.getElementById('online-modal');
 const roomStatusEl = document.getElementById('room-status');
 const inputCodeEl = document.getElementById('input-room-code');
@@ -749,7 +743,9 @@ function generateRoomCode() {
 }
 
 function netSend(obj) {
-  if (netMode === 'peerjs') {
+  if (netMode === 'bc') {
+    if (bc) { obj.from = myClientId; try { bc.postMessage(obj); } catch(e) {} }
+  } else if (netMode === 'peerjs') {
     if (peerjsConn && peerjsConn.open) { try { peerjsConn.send(obj); } catch(e) {} }
   } else if (netMode === 'mqtt') {
     if (mqttClient && mqttClient.connected && mqttTopic) {
@@ -760,21 +756,21 @@ function netSend(obj) {
 }
 
 function netClose() {
-  stopHostPresence(); stopGuestRetry();
+  clearResend();
+  if (presenceTimer) { clearInterval(presenceTimer); presenceTimer = null; }
+  if (guestRetryTimer) { clearInterval(guestRetryTimer); guestRetryTimer = null; }
+  if (connectTimeout) { clearTimeout(connectTimeout); connectTimeout = null; }
   if (stateTimer) { clearInterval(stateTimer); stateTimer = null; }
   if (inputTimer) { clearInterval(inputTimer); inputTimer = null; }
   if (state.waitTimer) { clearTimeout(state.waitTimer); state.waitTimer = null; }
+  if (bc) { try { bc.close(); } catch(e) {} bc = null; }
   if (peerjsConn) { try { peerjsConn.close(); } catch(e) {} peerjsConn = null; }
   if (peerjsPeer) { try { peerjsPeer.destroy(); } catch(e) {} peerjsPeer = null; }
   if (mqttClient) { try { mqttClient.end(true); } catch(e) {} mqttClient = null; }
-  netMode = null; currentRole = null; connected = false; remoteReady = false;
-  localQuizDone = false; remoteQuizDone = false; roomCode = null; mqttTopic = null;
+  netMode = null; currentRole = null; remoteReady = false;
+  localQuizDone = false; remoteQuizDone = false;
+  roomCode = null; mqttTopic = null;
   hideConnBadge();
-}
-function stopHostPresence() { if (hostPresenceTimer) { clearInterval(hostPresenceTimer); hostPresenceTimer = null; } }
-function stopGuestRetry() {
-  if (guestRetryTimer) { clearInterval(guestRetryTimer); guestRetryTimer = null; }
-  if (guestTimeoutTimer) { clearTimeout(guestTimeoutTimer); guestTimeoutTimer = null; }
 }
 
 function handleRemoteMessage(msg) {
@@ -782,20 +778,20 @@ function handleRemoteMessage(msg) {
   if (msg.from && msg.from === myClientId) return;
 
   if (msg.type === 'join_request' && currentRole === 'host') {
-    netSend({ type: 'host_welcome' });
+    netSend({ type: 'host_welcome', hostId: myClientId });
     if (!remoteReady) {
-      remoteReady = true; stopHostPresence();
+      remoteReady = true;
       setStatusOK('<b>Friend joined!</b><br>Starting quiz…');
-      setTimeout(() => modalEl.classList.remove('show'), 350);
+      setTimeout(() => modalEl.classList.remove('show'), 250);
       startOnlineQuizFlow('host');
     }
     return;
   }
   if (msg.type === 'host_welcome' && currentRole === 'guest') {
     if (!remoteReady) {
-      remoteReady = true; stopGuestRetry();
+      remoteReady = true;
       setStatusOK('<b>Connected!</b><br>Starting quiz…');
-      setTimeout(() => modalEl.classList.remove('show'), 350);
+      setTimeout(() => modalEl.classList.remove('show'), 250);
       startOnlineQuizFlow('guest');
     }
     return;
@@ -806,7 +802,6 @@ function handleRemoteMessage(msg) {
   }
   if (msg.type === 'quiz_done') {
     remoteQuizDone = true; remoteCorrect = msg.correct;
-    showConnBadge('Opponent finished — ' + msg.correct + '/5');
     checkBothQuizDone();
     return;
   }
@@ -815,13 +810,17 @@ function handleRemoteMessage(msg) {
     return;
   }
   if (msg.type === 'start_match') {
-    state.p1Correct = msg.hostCorrect;
-    state.p2Correct = msg.guestCorrect;
-    state.hostTeamName = msg.hostTeam;
-    state.guestTeamName = msg.guestTeam;
-    startMatch('online-guest', msg.hostTeam, msg.guestTeam);
+    netSend({ type: 'match_ack' });
+    if (gameMode === 'online-guest') {
+      state.p1Correct = msg.hostCorrect;
+      state.p2Correct = msg.guestCorrect;
+      state.hostTeamName = msg.hostTeam;
+      state.guestTeamName = msg.guestTeam;
+      startMatch('online-guest', msg.hostTeam, msg.guestTeam);
+    }
     return;
   }
+  if (msg.type === 'match_ack' && currentRole === 'host') { clearResend(); return; }
   if (msg.type === 'input' && gameMode === 'online-host') {
     remoteInput.dx = msg.dx; remoteInput.dy = msg.dy; remoteInput.sprint = !!msg.sprint;
     return;
@@ -831,12 +830,16 @@ function handleRemoteMessage(msg) {
     else if (msg.action === 'pass') passFor('p2');
     return;
   }
-  if (msg.type === 'state' && gameMode === 'online-guest') { applySnapshot(msg); return; }
+  if (msg.type === 'state' && gameMode === 'online-guest') {
+    applySnapshot(msg);
+    return;
+  }
   if (msg.type === 'goal' && gameMode === 'online-guest') {
     const overlay = document.getElementById('goal-overlay');
     const guestScored = msg.team === 'rival';
     overlay.textContent = guestScored ? '⚽ GOAL!' : '⚽ OPPONENT SCORES';
-    overlay.className = ''; void overlay.offsetWidth;
+    overlay.className = '';
+    void overlay.offsetWidth;
     overlay.classList.add('show', guestScored ? 'you' : 'rival');
     return;
   }
@@ -852,21 +855,36 @@ function handleRemoteMessage(msg) {
 }
 
 function onRemoteConnected() {
-  if (currentRole === 'host') {
-    if (!remoteReady) {
-      remoteReady = true; stopHostPresence();
-      setStatusOK('<b>Friend joined!</b><br>Starting quiz…');
-      setTimeout(() => modalEl.classList.remove('show'), 350);
-      startOnlineQuizFlow('host');
+  if (remoteReady) return;
+  remoteReady = true;
+  setStatusOK('<b>Connected!</b><br>Starting quiz…');
+  setTimeout(() => modalEl.classList.remove('show'), 250);
+  startOnlineQuizFlow(currentRole);
+}
+
+function tryBroadcastChannel(code) {
+  if (!window.BroadcastChannel) return false;
+  try {
+    bc = new BroadcastChannel('mfb_' + code);
+    bc.onmessage = ev => handleRemoteMessage(ev.data);
+    netMode = 'bc';
+    if (currentRole === 'host') {
+      setStatusOK(`<b>Room ready!</b><br>Share this code:<br><div class="room-code-display">${code}</div><span class="conn-dot wait"></span>Open a 2nd tab and Join…`);
+      presenceTimer = setInterval(() => {
+        if (remoteReady) { clearInterval(presenceTimer); presenceTimer = null; return; }
+        netSend({ type: 'host_present' });
+      }, 700);
+    } else {
+      setStatusLoading(`Looking for room <b>${code}</b>…`);
+      const sendJoin = () => {
+        if (remoteReady) { clearInterval(guestRetryTimer); guestRetryTimer = null; return; }
+        netSend({ type: 'join_request' });
+      };
+      sendJoin();
+      guestRetryTimer = setInterval(sendJoin, 600);
     }
-  } else if (currentRole === 'guest') {
-    if (!remoteReady) {
-      remoteReady = true; stopGuestRetry();
-      setStatusOK('<b>Connected!</b><br>Starting quiz…');
-      setTimeout(() => modalEl.classList.remove('show'), 350);
-      startOnlineQuizFlow('guest');
-    }
-  }
+    return true;
+  } catch(e) { return false; }
 }
 
 function hostPeerJS(code) {
@@ -881,7 +899,7 @@ function hostPeerJS(code) {
     peerjsPeer.on('open', () => { if (settled) return; settled = true; clearTimeout(timer); resolve(); });
     peerjsPeer.on('connection', conn => {
       peerjsConn = conn;
-      conn.on('open', () => { connected = true; onRemoteConnected(); });
+      conn.on('open', () => { netMode = 'peerjs'; onRemoteConnected(); });
       conn.on('data', data => {
         let msg;
         if (typeof data === 'string') { try { msg = JSON.parse(data); } catch(e) { return; } }
@@ -889,7 +907,6 @@ function hostPeerJS(code) {
         else return;
         handleRemoteMessage(msg);
       });
-      conn.on('close', () => { connected = false; });
       conn.on('error', () => {});
     });
     peerjsPeer.on('error', err => {
@@ -905,7 +922,7 @@ function joinPeerJS(code) {
     let settled = false;
     const timer = setTimeout(() => {
       if (!settled) { settled = true; try { peerjsPeer.destroy(); } catch(e) {} reject(new Error('timeout')); }
-    }, 12000);
+    }, 10000);
     let attemptTimer = null, currentConn = null;
     const attempt = () => {
       if (settled) return;
@@ -915,7 +932,7 @@ function joinPeerJS(code) {
       currentConn.on('open', () => {
         if (settled) return;
         settled = true; clearTimeout(timer); if (attemptTimer) clearTimeout(attemptTimer);
-        connected = true;
+        netMode = 'peerjs';
         currentConn.on('data', data => {
           let msg;
           if (typeof data === 'string') { try { msg = JSON.parse(data); } catch(e) { return; } }
@@ -923,7 +940,7 @@ function joinPeerJS(code) {
           else return;
           handleRemoteMessage(msg);
         });
-        currentConn.on('close', () => { connected = false; });
+        currentConn.on('error', () => {});
         resolve();
       });
       currentConn.on('error', () => {});
@@ -931,32 +948,32 @@ function joinPeerJS(code) {
     peerjsPeer.on('open', () => attempt());
     peerjsPeer.on('error', err => {
       if (settled) return;
-      if (err.type === 'peer-unavailable') { if (attemptTimer) clearTimeout(attemptTimer); attemptTimer = setTimeout(attempt, 700); return; }
+      if (err.type === 'peer-unavailable') { if (attemptTimer) clearTimeout(attemptTimer); attemptTimer = setTimeout(attempt, 600); return; }
       settled = true; clearTimeout(timer); try { peerjsPeer.destroy(); } catch(e) {} reject(err);
     });
   });
 }
+
 function mqttConnect(url) {
   return new Promise((resolve, reject) => {
     if (!window.mqtt) { reject(new Error('MQTT not loaded')); return; }
     try {
-      mqttClient = mqtt.connect(url, { clientId: myClientId, keepalive: 30, reconnectPeriod: 1000, connectTimeout: 8000, clean: true });
+      mqttClient = mqtt.connect(url, { clientId: myClientId, keepalive: 30, reconnectPeriod: 1000, connectTimeout: 7000, clean: true });
     } catch (e) { reject(e); return; }
     let settled = false;
     const timer = setTimeout(() => {
       if (!settled) { settled = true; try { mqttClient.end(true); } catch(e) {} mqttClient = null; reject(new Error('timeout')); }
-    }, 8000);
+    }, 7000);
     mqttClient.on('connect', () => { if (settled) return; settled = true; clearTimeout(timer); resolve(); });
     mqttClient.on('error', err => {
       if (!settled) { settled = true; clearTimeout(timer); try { mqttClient.end(true); } catch(e) {} mqttClient = null; reject(err); }
     });
   });
 }
-function hostMQTT(code) {
+function connectMQTTWithCode(code) {
   return new Promise((resolve, reject) => {
     const tryBroker = (url, next) => {
-      mqttTopic = 'mfb/' + code;
-      setStatusLoading('Trying MQTT relay…');
+      mqttTopic = 'mfb/v3/' + code;
       mqttConnect(url).then(() => {
         mqttClient.on('message', (topic, payload) => {
           if (topic !== mqttTopic) return;
@@ -969,127 +986,139 @@ function hostMQTT(code) {
       }).catch(next);
     };
     tryBroker('wss://broker.emqx.io:8084/mqtt', () => {
-      tryBroker('wss://mqtt.eclipseprojects.io/mqtt', () => reject(new Error('all brokers failed')));
-    });
-  });
-}
-function joinMQTT(code) {
-  return new Promise((resolve, reject) => {
-    const tryBroker = (url, next) => {
-      mqttTopic = 'mfb/' + code;
-      setStatusLoading('Trying MQTT relay…');
-      mqttConnect(url).then(() => {
-        mqttClient.on('message', (topic, payload) => {
-          if (topic !== mqttTopic) return;
-          try { handleRemoteMessage(JSON.parse(payload.toString())); } catch(e) {}
-        });
-        mqttClient.subscribe(mqttTopic, { qos: 1 }, err => {
-          if (err) { try { mqttClient.end(true); } catch(e) {} next(); return; }
-          netMode = 'mqtt'; resolve();
-        });
-      }).catch(next);
-    };
-    tryBroker('wss://broker.emqx.io:8084/mqtt', () => {
-      tryBroker('wss://mqtt.eclipseprojects.io/mqtt', () => reject(new Error('all brokers failed')));
+      tryBroker('wss://mqtt.eclipseprojects.io/mqtt', () => reject(new Error('all mqtt failed')));
     });
   });
 }
 
-async function hostRoom(code) {
+async function startHostRoom(code) {
+  netClose();
   roomCode = code; currentRole = 'host'; gameMode = 'online-host';
-  setStatusLoading('Starting fast direct connection (PeerJS)…');
+  hideRetry();
+
+  if (tryBroadcastChannel(code)) {
+    hostPeerJS(code).then(() => {
+      if (!remoteReady) {
+        setStatusOK(`<b>Room ready!</b><br>Share this code:<br><div class="room-code-display">${code}</div><span class="conn-dot wait"></span>Waiting for friend (other device or 2nd tab)…`);
+      }
+    }).catch(() => {});
+    return;
+  }
+
+  setStatusLoading('Starting fast direct connection…');
   try {
     await hostPeerJS(code);
-    netMode = 'peerjs';
-    setStatusOK(`<b>Room ready!</b><br>Share this code with your friend:<br><div class="room-code-display">${code}</div><span class="conn-dot wait"></span>Waiting for friend to join…`);
-    return;
-  } catch (e) {
-    try { if (peerjsPeer) peerjsPeer.destroy(); } catch(err) {}
-    peerjsPeer = null; peerjsConn = null;
-  }
-  try {
-    await hostMQTT(code);
-    setStatusOK(`<b>Room ready!</b><br>Share this code with your friend:<br><div class="room-code-display">${code}</div><span class="conn-dot wait"></span>Waiting for friend to join…`);
-    stopHostPresence();
-    hostPresenceTimer = setInterval(() => {
-      if (remoteReady) { stopHostPresence(); return; }
+    if (!remoteReady) netMode = 'peerjs';
+    setStatusOK(`<b>Room ready!</b><br>Share this code:<br><div class="room-code-display">${code}</div><span class="conn-dot wait"></span>Waiting for friend to join…`);
+  } catch(e) {
+    try {
+      await connectMQTTWithCode(code);
+      setStatusOK(`<b>Room ready!</b><br>Share this code:<br><div class="room-code-display">${code}</div><span class="conn-dot wait"></span>Waiting for friend to join…`);
+      presenceTimer = setInterval(() => {
+        if (remoteReady) { clearInterval(presenceTimer); presenceTimer = null; return; }
+        netSend({ type: 'host_present' });
+      }, 1000);
       netSend({ type: 'host_present' });
-    }, 1500);
-    netSend({ type: 'host_present' });
-  } catch (e) {
-    setStatusError('❌ Could not create room. Check your internet and try again.');
+    } catch(err) {
+      setStatusError('❌ Could not create room. Check internet, or use Local 2P mode.');
+    }
   }
 }
-async function joinRoom(code) {
+
+async function startJoinRoom(code) {
+  netClose();
   roomCode = code; currentRole = 'guest'; gameMode = 'online-guest';
+  hideRetry();
+
+  if (tryBroadcastChannel(code)) {
+    joinPeerJS(code).then(() => {
+      if (!remoteReady) onRemoteConnected();
+    }).catch(() => {});
+    return;
+  }
+
   setStatusLoading('Connecting fast (PeerJS)…');
   try {
     await joinPeerJS(code);
-    netMode = 'peerjs';
     onRemoteConnected();
     return;
-  } catch (e) {
+  } catch(e) {
     try { if (peerjsPeer) peerjsPeer.destroy(); } catch(err) {}
     peerjsPeer = null; peerjsConn = null;
   }
+
+  setStatusLoading('Trying relay connection…');
   try {
-    await joinMQTT(code);
-    setStatusLoading('Looking for room ' + code + '…');
-    stopGuestRetry();
-    let attempts = 0;
+    await connectMQTTWithCode(code);
     const sendJoin = () => {
-      if (remoteReady) { stopGuestRetry(); return; }
-      attempts++;
+      if (remoteReady) { clearInterval(guestRetryTimer); guestRetryTimer = null; return; }
       netSend({ type: 'join_request' });
-      if (attempts % 3 === 0) setStatusLoading(`Looking for room ${code}… (attempt ${attempts})`);
     };
     sendJoin();
-    guestRetryTimer = setInterval(sendJoin, 1200);
-    guestTimeoutTimer = setTimeout(() => {
+    guestRetryTimer = setInterval(sendJoin, 900);
+    if (connectTimeout) clearTimeout(connectTimeout);
+    connectTimeout = setTimeout(() => {
       if (remoteReady) return;
-      stopGuestRetry();
-      setStatusError(`❌ Room <b>${code}</b> not found. Check the code and retry.`);
+      if (guestRetryTimer) { clearInterval(guestRetryTimer); guestRetryTimer = null; }
+      setStatusError(`❌ Room <b>${code}</b> not found. Check code or use Local 2P.`);
     }, 15000);
-  } catch (e) {
-    setStatusError('❌ Could not connect. Check the code and your internet.');
+  } catch(err) {
+    setStatusError('❌ Could not connect. Try Local 2P mode on this device.');
   }
 }
 
 document.getElementById('btn-create-room').addEventListener('click', () => {
-  netClose(); hideRetry();
-  hostRoom(generateRoomCode());
+  startHostRoom(generateRoomCode());
 });
 document.getElementById('btn-join-room').addEventListener('click', () => {
   const code = inputCodeEl.value.trim().toUpperCase();
   if (code.length !== 4) { setStatusError('⚠️ Enter a 4-character room code.'); return; }
-  netClose(); hideRetry();
-  joinRoom(code);
+  startJoinRoom(code);
 });
 document.getElementById('btn-retry').addEventListener('click', () => {
   hideRetry();
-  if (currentRole === 'host') { const code = roomCode || generateRoomCode(); netClose(); hostRoom(code); }
-  else { const code = inputCodeEl.value.trim().toUpperCase() || roomCode; if (code && code.length === 4) { netClose(); joinRoom(code); } }
+  if (currentRole === 'host') startHostRoom(roomCode || generateRoomCode());
+  else {
+    const code = inputCodeEl.value.trim().toUpperCase() || roomCode;
+    if (code && code.length === 4) startJoinRoom(code);
+  }
 });
 document.getElementById('btn-cancel').addEventListener('click', () => {
   hideRetry(); roomStatusEl.className = 'room-status'; netClose();
 });
 
 /* =========================================================
-   QUIZ — BOTH PLAYERS GENERATE LOCALLY FROM ROOM CODE
-   ★ KEY FIX ★ — no network message needed for questions
+   QUIZ FLOW
    ========================================================= */
 function startSolo() {
   clearQuizTimer();
+  netClose();
   gameMode = 'solo';
-  state.qIndex = 0; state.qTotal = TOTAL_QUESTIONS_SOLO;
+  state.qIndex = 0; state.qTotal = 5;
   state.p1Correct = 0; state.p2Correct = 0; state.locked = false;
   state.localQuizDone = false;
   localQuizDone = false; remoteQuizDone = false;
 
   const seed = (Date.now() ^ Math.floor(Math.random() * 1e9)) >>> 0;
-  const rng = mulberry32(seed);
-  state.quizQuestions = [];
-  for (let i = 0; i < TOTAL_QUESTIONS_SOLO; i++) state.quizQuestions.push(makeQuestion(rng));
+  state.quizQuestions = generateQuestions(seed, 5);
+
+  showScreen('screen-quiz');
+  nextQuestion();
+}
+
+function startLocal2P() {
+  clearQuizTimer();
+  netClose();
+  gameMode = 'local-2p';
+  state.qIndex = 0; state.qTotal = 10;
+  state.p1Correct = 0; state.p2Correct = 0; state.locked = false;
+  state.localQuizDone = false;
+  state.currentLocalPlayer = 1;
+
+  const seed1 = (Date.now() + Math.floor(Math.random() * 1e6)) >>> 0;
+  const seed2 = (seed1 * 31 + 17) >>> 0;
+  state.p1Questions = generateQuestions(seed1, 5);
+  state.p2Questions = generateQuestions(seed2, 5);
 
   showScreen('screen-quiz');
   nextQuestion();
@@ -1103,17 +1132,10 @@ function startOnlineQuizFlow(role) {
   state.localQuizDone = false;
   localQuizDone = false; remoteQuizDone = false;
 
-  // ★ BOTH players generate locally from the SAME room code seed ★
-  // → identical 5 questions, zero network transmission needed
   const seed = hashCode(roomCode || 'room');
-  state.quizQuestions = generateQuestions(seed);
+  state.quizQuestions = generateQuestions(seed, Q_PER_PLAYER_ONLINE);
 
-  // Safety net: if somehow empty, regenerate
-  if (!state.quizQuestions || state.quizQuestions.length === 0) {
-    state.quizQuestions = generateQuestions(hashCode('fallback'));
-  }
-
-  showConnBadge(role === 'host' ? 'You are HOST' : 'You are GUEST');
+  showConnBadge(role === 'host' ? 'HOST' : 'GUEST');
   showScreen('screen-quiz');
   nextQuestion();
 }
@@ -1123,15 +1145,42 @@ function nextQuestion() {
   if (state.qIndex >= state.qTotal) { finishLocalQuiz(); return; }
 
   state.locked = false;
-  const q = state.quizQuestions[state.qIndex];
+  let q, displayNum, displayTotal, playerLabel = '';
+
+  if (gameMode === 'local-2p') {
+    if (state.qIndex < 5) {
+      q = state.p1Questions[state.qIndex];
+      displayNum = state.qIndex + 1;
+      playerLabel = 'Player 1';
+      state.currentLocalPlayer = 1;
+    } else {
+      q = state.p2Questions[state.qIndex - 5];
+      displayNum = state.qIndex - 5 + 1;
+      playerLabel = 'Player 2';
+      state.currentLocalPlayer = 2;
+    }
+    displayTotal = 5;
+  } else {
+    q = state.quizQuestions[state.qIndex];
+    displayNum = state.qIndex + 1;
+    displayTotal = state.qTotal;
+    if (gameMode === 'online-host') playerLabel = 'HOST';
+    else if (gameMode === 'online-guest') playerLabel = 'GUEST';
+  }
+
   if (!q) { finishLocalQuiz(); return; }
   state.currentAnswer = q.answer;
 
-  document.getElementById('q-num').textContent = state.qIndex + 1;
-  document.getElementById('q-total').textContent = state.qTotal;
-  document.getElementById('q-correct').textContent =
-    gameMode === 'online-guest' ? state.p2Correct : state.p1Correct;
-  document.getElementById('q-left').textContent = state.qTotal - state.qIndex;
+  let correctNow;
+  if (gameMode === 'local-2p') {
+    correctNow = state.currentLocalPlayer === 1 ? state.p1Correct : state.p2Correct;
+  } else if (gameMode === 'online-guest') {
+    correctNow = state.p2Correct;
+  } else {
+    correctNow = state.p1Correct;
+  }
+  document.getElementById('q-correct').textContent = correctNow;
+  document.getElementById('q-left').textContent = displayTotal - displayNum + 1;
 
   const qEl = document.getElementById('question');
   qEl.textContent = q.text;
@@ -1140,9 +1189,13 @@ function nextQuestion() {
   qEl.classList.add('flash');
 
   const tag = document.getElementById('quiz-phase-tag');
-  if (gameMode === 'solo') tag.innerHTML = `Question ${state.qIndex+1} of ${state.qTotal}`;
-  else if (gameMode === 'online-host') tag.innerHTML = `HOST · Question ${state.qIndex+1} of ${state.qTotal}`;
-  else tag.innerHTML = `GUEST · Question ${state.qIndex+1} of ${state.qTotal}`;
+  if (gameMode === 'local-2p') {
+    tag.textContent = `${playerLabel} · Question ${displayNum} of ${displayTotal}`;
+  } else if (gameMode === 'solo') {
+    tag.textContent = `Question ${displayNum} of ${displayTotal}`;
+  } else {
+    tag.textContent = `${playerLabel} · Question ${displayNum} of ${displayTotal}`;
+  }
 
   const fb = document.getElementById('feedback');
   fb.textContent = ''; fb.className = 'feedback';
@@ -1165,7 +1218,14 @@ function handleAnswer(choice, btn) {
 
   const correct = choice === state.currentAnswer;
   if (correct) {
-    if (gameMode === 'online-guest') state.p2Correct++; else state.p1Correct++;
+    if (gameMode === 'local-2p') {
+      if (state.currentLocalPlayer === 1) state.p1Correct++;
+      else state.p2Correct++;
+    } else if (gameMode === 'online-guest') {
+      state.p2Correct++;
+    } else {
+      state.p1Correct++;
+    }
     btn.classList.add('correct');
     showQuizToast('✓ Correct!', true);
   } else {
@@ -1176,8 +1236,15 @@ function handleAnswer(choice, btn) {
     showQuizToast('✗ ' + state.currentAnswer, false);
   }
 
-  document.getElementById('q-correct').textContent =
-    gameMode === 'online-guest' ? state.p2Correct : state.p1Correct;
+  let correctNow;
+  if (gameMode === 'local-2p') {
+    correctNow = state.currentLocalPlayer === 1 ? state.p1Correct : state.p2Correct;
+  } else if (gameMode === 'online-guest') {
+    correctNow = state.p2Correct;
+  } else {
+    correctNow = state.p1Correct;
+  }
+  document.getElementById('q-correct').textContent = correctNow;
 
   clearQuizTimer();
   quizAdvanceTimer = setTimeout(() => {
@@ -1195,10 +1262,8 @@ function finishLocalQuiz() {
 
   if (gameMode === 'solo') {
     const score = state.p1Correct;
-    const total = TOTAL_QUESTIONS_SOLO;
     if (!canPlayMatch(score)) {
-      showCannotMatch(score, total,
-        `You got ${score}/${total} correct. You need at least 3 correct answers to play the match.`);
+      showCannotMatch(score, 5, `You got ${score}/5 correct. You need at least 3 correct answers to play the match.`);
       return;
     }
     const assigned = assignTeamsForSolo(score);
@@ -1206,9 +1271,31 @@ function finishLocalQuiz() {
     return;
   }
 
-  // Online: send quiz_done
+  if (gameMode === 'local-2p') {
+    if (!canPlayMatch(state.p1Correct) && !canPlayMatch(state.p2Correct)) {
+      showCannotMatch(state.p1Correct, 5,
+        `Neither player got 3/5. P1: ${state.p1Correct}/5, P2: ${state.p2Correct}/5.`);
+      return;
+    }
+    const t1 = tierTeams(state.p1Correct) || ['Barcelona', 'Manchester City'];
+    const t2 = tierTeams(state.p2Correct) || ['Barcelona', 'Manchester City'];
+    let p1Team = t1[0], p2Team = t2[0];
+    if (p1Team === p2Team) p2Team = t2[1] || t2[0];
+    state.hostTeamName = p1Team;
+    state.guestTeamName = p2Team;
+    setTimeout(() => startMatch('local-2p', p1Team, p2Team), 100);
+    return;
+  }
+
   const myCorrect = gameMode === 'online-host' ? state.p1Correct : state.p2Correct;
   netSend({ type: 'quiz_done', correct: myCorrect });
+
+  clearResend();
+  resendTimer = setInterval(() => {
+    if (remoteQuizDone && gameMode === 'online-host') { clearResend(); return; }
+    if (gameMode === 'online-guest' && match) { clearResend(); return; }
+    netSend({ type: 'quiz_done', correct: myCorrect });
+  }, 700);
 
   showScreen('screen-wait');
   document.getElementById('wait-title').textContent = 'Quiz Complete!';
@@ -1216,26 +1303,11 @@ function finishLocalQuiz() {
 
   const tier = tierTeams(myCorrect);
   const teamEl = document.getElementById('wait-team');
-  if (tier) {
-    teamEl.innerHTML = `Your team: <b>${tier[0]}</b> or <b>${tier[1]}</b>`;
-  } else {
-    teamEl.innerHTML = `You need at least 3 correct to play — <b>can't play</b>`;
-  }
-  document.getElementById('wait-text').textContent = 'Waiting for opponent to finish…';
+  if (tier) teamEl.innerHTML = `Your team: <b>${tier[0]}</b> or <b>${tier[1]}</b>`;
+  else teamEl.innerHTML = `You need at least 3 correct to play — <b>can't play</b>`;
+  document.getElementById('wait-text').textContent = 'Waiting for opponent…';
 
   checkBothQuizDone();
-
-  // Guest safety: if start_match doesn't arrive in 15s, show error
-  if (gameMode === 'online-guest') {
-    if (state.waitTimer) clearTimeout(state.waitTimer);
-    state.waitTimer = setTimeout(() => {
-      if (document.getElementById('screen-wait').classList.contains('active')) {
-        document.getElementById('wait-title').textContent = '⏳ Still waiting…';
-        document.getElementById('wait-text').textContent =
-          'Host did not start the match. Try going back to lobby and reconnecting.';
-      }
-    }, 15000);
-  }
 }
 
 function checkBothQuizDone() {
@@ -1243,13 +1315,14 @@ function checkBothQuizDone() {
   if (gameMode !== 'online-host') return;
 
   if (!canPlayMatch(state.p1Correct) || !canPlayMatch(remoteCorrect)) {
+    clearResend();
     netSend({ type: 'cannot_match' });
     if (!canPlayMatch(state.p1Correct)) {
       showCannotMatch(state.p1Correct, Q_PER_PLAYER_ONLINE,
-        `You got ${state.p1Correct}/5 correct. You need at least 3 correct answers to play the match.`);
+        `You got ${state.p1Correct}/5. Need at least 3 to play.`);
     } else {
       showCannotMatch(state.p1Correct, Q_PER_PLAYER_ONLINE,
-        `Opponent only got ${remoteCorrect}/5 correct. They need at least 3 to play.`);
+        `Opponent only got ${remoteCorrect}/5. They need 3 to play.`);
     }
     return;
   }
@@ -1259,19 +1332,24 @@ function checkBothQuizDone() {
   state.hostTeamName = assigned.p1Team;
   state.guestTeamName = assigned.p2Team;
 
-  netSend({
+  const startMsg = {
     type: 'start_match',
     hostCorrect: state.p1Correct,
     guestCorrect: remoteCorrect,
     hostTeam: assigned.p1Team,
     guestTeam: assigned.p2Team
-  });
+  };
+
+  clearResend();
+  netSend(startMsg);
+  resendTimer = setInterval(() => { netSend(startMsg); }, 500);
+  setTimeout(clearResend, 3000);
 
   startMatch('online-host', assigned.p1Team, assigned.p2Team);
 }
 
 /* =========================================================
-   MATCH (same as before — full 10-min with 10 outfield + GK)
+   MATCH
    ========================================================= */
 function makeEntity(x, y, team, role, homeX, homeY, number) {
   return { x, y, vx: 0, vy: 0, team, role, homeX, homeY, number,
@@ -1291,75 +1369,143 @@ function createTeam(team) {
   [170, 330].forEach((y, i) => entities.push(makeEntity(fwX, y, team, 'forward', fwX, y, 10 + i)));
   return entities;
 }
+
 const canvas = document.getElementById('canvas');
 const ctx = canvas.getContext('2d');
 
 function startMatch(mode, youTeamName, rivalTeamName) {
-  showScreen('screen-match'); gameMode = mode;
+  showScreen('screen-match');
+  gameMode = mode;
   const youEntities = createTeam('you');
   const rivalEntities = createTeam('rival');
   const all = [...youEntities, ...rivalEntities];
+
   let youMult, rivalMult;
-  if (mode === 'solo') { youMult = 1 + state.p1Correct * 0.035; rivalMult = 1 + (TOTAL_QUESTIONS_SOLO - state.p1Correct) * 0.035; }
-  else { youMult = 1 + state.p1Correct * 0.07; rivalMult = 1 + state.p2Correct * 0.07; }
+  if (mode === 'solo') {
+    youMult = 1 + state.p1Correct * 0.035;
+    rivalMult = 1 + (5 - state.p1Correct) * 0.035;
+  } else if (mode === 'local-2p') {
+    youMult = 1 + state.p1Correct * 0.05;
+    rivalMult = 1 + state.p2Correct * 0.05;
+  } else {
+    youMult = 1 + state.p1Correct * 0.07;
+    rivalMult = 1 + state.p2Correct * 0.07;
+  }
+
   match = {
     mode,
-    teams: { you: TEAMS[youTeamName] || TEAMS['PSG'], rival: TEAMS[rivalTeamName] || TEAMS['Real Madrid'] },
+    teams: {
+      you: TEAMS[youTeamName] || TEAMS['PSG'],
+      rival: TEAMS[rivalTeamName] || TEAMS['Real Madrid']
+    },
     entities: all,
     ball: { x: W/2, y: H/2, vx: 0, vy: 0, radius: 8 },
     score: { you: 0, rival: 0 },
     stats: { youShots: 0, rivalShots: 0, youPossession: 0, rivalPossession: 0 },
     timeRemaining: MATCH_TIME, youMult, rivalMult,
-    goalPaused: true, running: true, halfTimeShown: false, breakTimer: null, breakLeft: 0
+    goalPaused: true, running: true, halfTimeShown: false,
+    breakTimer: null, breakLeft: 0
   };
+
   if (mode !== 'online-guest') autoAssignControllers();
-  const localTeamKey = mode === 'online-guest' ? 'rival' : 'you';
-  const localTeam = match.teams[localTeamKey];
-  document.getElementById('hint').innerHTML =
-    `<b>You:</b> ${localTeam.name} &nbsp;|&nbsp; <b>Move:</b> F front · B behind · R right · L left · <b>S</b> Shoot · <b>P</b> Pass · <b>G</b> Sprint`;
+
+  const hintEl = document.getElementById('hint');
+  if (mode === 'local-2p') {
+    hintEl.innerHTML =
+      `<b style="color:#ffd54f">P1:</b> F/B/R/L move · S shoot · P pass · G sprint ` +
+      `&nbsp;|&nbsp; <b style="color:#00e5ff">P2:</b> Arrows move · . shoot · , pass · / sprint ` +
+      `&nbsp;|&nbsp; <b>Keeper auto-controlled when ball is near!</b>`;
+  } else if (mode === 'online-guest') {
+    hintEl.innerHTML = `<b>You (GUEST):</b> F/B/R/L · S Shoot · P Pass · G Sprint · <b>Keeper auto-controlled when ball near</b>`;
+  } else if (mode === 'online-host') {
+    hintEl.innerHTML = `<b>You (HOST):</b> F/B/R/L · S Shoot · P Pass · G Sprint · <b>Keeper auto-controlled when ball near</b>`;
+  } else {
+    hintEl.innerHTML = `<b>Move:</b> F/B/R/L · <b>S</b> Shoot · <b>P</b> Pass · <b>G</b> Sprint · <b>Keeper auto-controlled when ball near</b>`;
+  }
+
   document.getElementById('match-tag').textContent =
-    `${match.teams.you.name} vs ${match.teams.rival.name} · ${mode === 'solo' ? 'Solo vs AI' : 'Online 1v1'} · 10 min`;
+    `${match.teams.you.name} vs ${match.teams.rival.name} · ${
+      mode === 'solo' ? 'Solo' : mode === 'local-2p' ? 'Local 2P' : 'Online 1v1'
+    } · 10 min`;
+
   document.getElementById('btn-end').style.display = (mode === 'online-guest') ? 'none' : 'block';
-  if (mode !== 'solo') showConnBadge(mode === 'online-host' ? 'You are HOST' : 'You are GUEST');
-  updateHud(); resizeCanvas();
+
+  if (mode === 'online-host' || mode === 'online-guest') {
+    showConnBadge(mode === 'online-host' ? 'You are HOST' : 'You are GUEST');
+  } else {
+    hideConnBadge();
+  }
+
+  updateHud();
+  resizeCanvas();
   keys = {}; pointer.active = false; sprintHeld = false;
-  joy.active = false; joy.x = 0; joy.y = 0; joyKnob.style.transform = 'translate(0,0)';
+  joy.active = false; joy.x = 0; joy.y = 0;
+  joyKnob.style.transform = 'translate(0,0)';
+
   const overlay = document.getElementById('goal-overlay');
   overlay.textContent = `KICK OFF! ${match.teams.you.name} vs ${match.teams.rival.name}`;
-  overlay.className = ''; void overlay.offsetWidth; overlay.classList.add('show', 'neutral');
+  overlay.className = '';
+  void overlay.offsetWidth;
+  overlay.classList.add('show', 'neutral');
+
   setTimeout(() => {
     match.goalPaused = false;
     lastFrame = performance.now();
     rafId = requestAnimationFrame(gameLoop);
+
     if (mode === 'online-host') stateTimer = setInterval(hostBroadcastState, 50);
     else if (mode === 'online-guest') inputTimer = setInterval(guestSendInput, 50);
   }, 1200);
 }
+
+/* ★ AUTO-ASSIGN — ALL modes now assign nearest player INCLUDING keeper when ball near ★ */
 function autoAssignControllers() {
   if (!match) return;
   const ball = match.ball;
-  if (match.mode !== 'online-guest') assignNearest('you', 'p1', ball);
-  if (match.mode === 'online-host') assignNearest('rival', 'p2', ball);
+
+  // 'you' team controlled by p1 — in solo, local-2p, online-host
+  if (match.mode === 'solo' || match.mode === 'local-2p' || match.mode === 'online-host') {
+    assignNearest('you', 'p1', ball);
+  }
+  // 'rival' team controlled by p2 — in local-2p, online-host
+  if (match.mode === 'local-2p' || match.mode === 'online-host') {
+    assignNearest('rival', 'p2', ball);
+  }
 }
+
 function assignNearest(team, controllerId, ball) {
-  const outfield = match.entities.filter(e => e.team === team && e.role !== 'keeper');
   const keeper = match.entities.find(e => e.team === team && e.role === 'keeper');
-  const candidates = outfield.slice();
-  if (keeper && Math.hypot(keeper.x - ball.x, keeper.y - ball.y) < 150) candidates.push(keeper);
-  if (!candidates.length) return;
+  const outfield = match.entities.filter(e => e.team === team && e.role !== 'keeper');
+
+  // ★ KEEPER PRIORITY: if ball is near keeper, ALWAYS control the keeper ★
+  if (keeper) {
+    const dKeeper = Math.hypot(keeper.x - ball.x, keeper.y - ball.y);
+    if (dKeeper < KEEPER_CONTROL_RADIUS) {
+      match.entities.forEach(e => { if (e.controlledBy === controllerId) e.controlledBy = null; });
+      keeper.controlledBy = controllerId;
+      return;
+    }
+  }
+
+  // Otherwise pick nearest outfield player
+  if (!outfield.length) return;
   let best = null, bestD = Infinity;
-  for (const e of candidates) {
+  for (const e of outfield) {
     const d = Math.hypot(e.x - ball.x, e.y - ball.y);
     if (d < bestD) { bestD = d; best = e; }
   }
+
+  // Slight stickiness for current outfield player (hysteresis among outfield only)
   const cur = match.entities.find(e => e.controlledBy === controllerId);
-  if (cur && candidates.includes(cur)) {
+  if (cur && outfield.includes(cur)) {
     const dCur = Math.hypot(cur.x - ball.x, cur.y - ball.y);
     if (dCur <= bestD + 25) best = cur;
   }
+
   match.entities.forEach(e => { if (e.controlledBy === controllerId) e.controlledBy = null; });
   if (best) best.controlledBy = controllerId;
 }
+
 function updateHud() {
   if (!match) return;
   const localKey = match.mode === 'online-guest' ? 'rival' : 'you';
@@ -1370,14 +1516,19 @@ function updateHud() {
   document.getElementById('hud-rival').textContent = localKey === 'you' ? match.score.rival : match.score.you;
   const badgeYou = document.getElementById('badge-you');
   const badgeRival = document.getElementById('badge-rival');
-  badgeYou.textContent = localTeam.name; badgeYou.style.background = localTeam.badge; badgeYou.style.color = localTeam.badgeText;
-  badgeRival.textContent = oppTeam.name; badgeRival.style.background = oppTeam.badge; badgeRival.style.color = oppTeam.badgeText;
+  badgeYou.textContent = localTeam.name;
+  badgeYou.style.background = localTeam.badge;
+  badgeYou.style.color = localTeam.badgeText;
+  badgeRival.textContent = oppTeam.name;
+  badgeRival.style.background = oppTeam.badge;
+  badgeRival.style.color = oppTeam.badgeText;
   const t = Math.max(0, Math.ceil(match.timeRemaining));
   const mm = Math.floor(t / 60), ss = (t % 60).toString().padStart(2, '0');
   const timerEl = document.getElementById('hud-timer');
   timerEl.textContent = `${mm}:${ss}`;
   timerEl.classList.toggle('urgent', t <= 10 && t > 0);
 }
+
 function gameLoop(now) {
   if (!match || !match.running) return;
   const dt = Math.min((now - lastFrame) / 1000, 0.05);
@@ -1387,7 +1538,8 @@ function gameLoop(now) {
       match.timeRemaining -= dt;
       if (match.timeRemaining <= 0) { match.timeRemaining = 0; updateHud(); endMatch(); return; }
       if (!match.halfTimeShown && match.timeRemaining <= HALF_TIME) {
-        match.halfTimeShown = true; match.goalPaused = true; startHalfBreak(); updateHud(); return;
+        match.halfTimeShown = true; match.goalPaused = true;
+        startHalfBreak(); updateHud(); return;
       }
       update(dt); updateHud();
     }
@@ -1395,28 +1547,44 @@ function gameLoop(now) {
   render();
   rafId = requestAnimationFrame(gameLoop);
 }
+
 function startHalfBreak() {
   const breakOverlay = document.getElementById('break-overlay');
   match.breakLeft = HALF_BREAK;
-  const renderBreak = () => { breakOverlay.innerHTML = `<div class="big">HALF TIME</div><div class="small">Second half starts in ${match.breakLeft}s</div>`; };
-  renderBreak(); breakOverlay.classList.add('show');
+  const renderBreak = () => {
+    breakOverlay.innerHTML =
+      `<div class="big">HALF TIME</div>` +
+      `<div class="small">Second half starts in ${match.breakLeft}s</div>`;
+  };
+  renderBreak();
+  breakOverlay.classList.add('show');
   match.breakTimer = setInterval(() => {
     match.breakLeft--;
     if (match.breakLeft <= 0) {
-      clearInterval(match.breakTimer); match.breakTimer = null;
-      breakOverlay.classList.remove('show'); resetBall();
-      match.goalPaused = false; lastFrame = performance.now();
+      clearInterval(match.breakTimer);
+      match.breakTimer = null;
+      breakOverlay.classList.remove('show');
+      resetBall();
+      match.goalPaused = false;
+      lastFrame = performance.now();
     } else renderBreak();
   }, 1000);
 }
-function getLocalMoveVector(player) {
-  if (joy.active) { const m = Math.hypot(joy.x, joy.y); if (m > 0.15) return { x: joy.x, y: joy.y }; }
+
+function getP1MoveVector(player) {
+  if (joy.active) {
+    const m = Math.hypot(joy.x, joy.y);
+    if (m > 0.15) return { x: joy.x, y: joy.y };
+  }
   let mx = 0, my = 0;
   if (keys['f'] || keys['arrowup']) my -= 1;
   if (keys['b'] || keys['arrowdown']) my += 1;
   if (keys['r'] || keys['arrowright']) mx += 1;
   if (keys['l'] || keys['arrowleft']) mx -= 1;
-  if (mx !== 0 || my !== 0) { const l = Math.hypot(mx, my); return { x: mx / l, y: my / l }; }
+  if (mx !== 0 || my !== 0) {
+    const l = Math.hypot(mx, my);
+    return { x: mx / l, y: my / l };
+  }
   if (pointer.active && player) {
     const dx = pointer.x - player.x, dy = pointer.y - player.y;
     const d = Math.hypot(dx, dy);
@@ -1424,31 +1592,65 @@ function getLocalMoveVector(player) {
   }
   return { x: 0, y: 0 };
 }
+
 function update(dt) {
   const ball = match.ball;
   if (match.mode !== 'online-guest') autoAssignControllers();
-  const sprint = sprintHeld || !!keys['g'] || !!keys['shift'];
+  const sprintP1 = sprintHeld || !!keys['g'] || !!keys['shift'];
+
   const p1 = match.entities.find(e => e.controlledBy === 'p1');
-  if (p1) { const mv = getLocalMoveVector(p1); applyPlayerInput(p1, mv.x, mv.y, sprint, dt); }
-  if (match.mode === 'online-host') {
+  if (p1) {
+    let mv;
+    if (match.mode === 'local-2p') {
+      let mx = 0, my = 0;
+      if (keys['f']) my -= 1;
+      if (keys['b']) my += 1;
+      if (keys['r']) mx += 1;
+      if (keys['l']) mx -= 1;
+      if (mx !== 0 || my !== 0) { const l = Math.hypot(mx, my); mv = { x: mx / l, y: my / l }; }
+      else mv = { x: 0, y: 0 };
+    } else {
+      mv = getP1MoveVector(p1);
+    }
+    applyPlayerInput(p1, mv.x, mv.y, sprintP1, dt);
+  }
+
+  if (match.mode === 'local-2p') {
+    const p2 = match.entities.find(e => e.controlledBy === 'p2');
+    if (p2) {
+      let mx = 0, my = 0;
+      if (keys['arrowup']) my -= 1;
+      if (keys['arrowdown']) my += 1;
+      if (keys['arrowright']) mx += 1;
+      if (keys['arrowleft']) mx -= 1;
+      let mv = { x: 0, y: 0 };
+      if (mx !== 0 || my !== 0) { const l = Math.hypot(mx, my); mv = { x: mx / l, y: my / l }; }
+      applyPlayerInput(p2, mv.x, mv.y, !!keys['/'], dt);
+    }
+  } else if (match.mode === 'online-host') {
     const p2 = match.entities.find(e => e.controlledBy === 'p2');
     if (p2) {
       let rx = remoteInput.dx, ry = remoteInput.dy;
-      const m = Math.hypot(rx, ry); if (m > 1) { rx /= m; ry /= m; }
+      const m = Math.hypot(rx, ry);
+      if (m > 1) { rx /= m; ry /= m; }
       applyPlayerInput(p2, rx, ry, !!remoteInput.sprint, dt);
     }
   }
+
   match.entities.forEach(e => { if (!e.controlledBy) updateAIPlayer(e, dt); });
   match.entities.forEach(e => {
     e.x += e.vx * dt; e.y += e.vy * dt;
     e.x = clamp(e.x, e.radius, W - e.radius);
     e.y = clamp(e.y, e.radius, H - e.radius);
   });
+
   ball.x += ball.vx * dt; ball.y += ball.vy * dt;
   const friction = Math.pow(0.985, dt * 60);
   ball.vx *= friction; ball.vy *= friction;
+
   if (ball.y - ball.radius < 0) { ball.y = ball.radius; ball.vy = -ball.vy * 0.7; }
   if (ball.y + ball.radius > H) { ball.y = H - ball.radius; ball.vy = -ball.vy * 0.7; }
+
   if (ball.x - ball.radius < 0) {
     if (ball.y > GOAL_TOP && ball.y < GOAL_BOTTOM) { scoreGoal('rival'); return; }
     else { ball.x = ball.radius; ball.vx = -ball.vx * 0.7; }
@@ -1457,6 +1659,7 @@ function update(dt) {
     if (ball.y > GOAL_TOP && ball.y < GOAL_BOTTOM) { scoreGoal('you'); return; }
     else { ball.x = W - ball.radius; ball.vx = -ball.vx * 0.7; }
   }
+
   match.entities.forEach(e => {
     if (e.role === 'keeper') return;
     const dx = ball.x - e.x, dy = ball.y - e.y;
@@ -1472,6 +1675,7 @@ function update(dt) {
       }
     }
   });
+
   match.entities.forEach(e => {
     if (e.role !== 'keeper') return;
     const dx = ball.x - e.x, dy = ball.y - e.y;
@@ -1487,6 +1691,7 @@ function update(dt) {
       }
     }
   });
+
   let closestTeam = null, closestDist = Infinity;
   match.entities.forEach(e => {
     const d = Math.hypot(e.x - ball.x, e.y - ball.y);
@@ -1495,6 +1700,7 @@ function update(dt) {
   if (closestTeam === 'you') match.stats.youPossession += dt;
   else match.stats.rivalPossession += dt;
 }
+
 function applyPlayerInput(player, mx, my, sprintWanted, dt) {
   const isMoving = mx !== 0 || my !== 0;
   const canSprint = sprintWanted && isMoving && player.stamina > 0;
@@ -1504,6 +1710,7 @@ function applyPlayerInput(player, mx, my, sprintWanted, dt) {
   const speed = USER_SPEED * mult * (canSprint ? SPRINT_MULT : 1);
   player.vx = mx * speed; player.vy = my * speed;
 }
+
 function moveToward(e, tx, ty, speed) {
   const dx = tx - e.x, dy = ty - e.y;
   const d = Math.hypot(dx, dy);
@@ -1544,11 +1751,16 @@ function updateAIPlayer(e, dt) {
   if (hasBall) {
     const aimY = H/2 + (e.y < H/2 ? -1 : 1) * (GOAL_HALF * 0.5);
     moveToward(e, oppGoalX, aimY, baseSpeed * 1.05);
-    if (Math.abs(e.x - oppGoalX) < 280 && e.shootCooldown <= 0) { aiShoot(e); e.shootCooldown = 2.5; }
+    if (Math.abs(e.x - oppGoalX) < 280 && e.shootCooldown <= 0) {
+      aiShoot(e); e.shootCooldown = 2.5;
+    }
     return;
   }
   let chase = false;
-  if (match.mode === 'solo' && e.team === 'rival') { const chaser = findNearestAI('rival', ball); chase = (chaser === e); }
+  if (match.mode === 'solo' && e.team === 'rival') {
+    const chaser = findNearestAI('rival', ball);
+    chase = (chaser === e);
+  }
   let target;
   if (chase) {
     const lead = Math.min(0.4, distToBall / 400);
@@ -1573,14 +1785,24 @@ function scoreGoal(team) {
   const overlay = document.getElementById('goal-overlay');
   const scoringTeam = match.teams[team];
   overlay.textContent = `⚽ GOAL! ${scoringTeam.name}`;
-  overlay.className = ''; void overlay.offsetWidth; overlay.classList.add('show', team);
-  setTimeout(() => { resetBall(); match.goalPaused = false; lastFrame = performance.now(); }, 1500);
+  overlay.className = ''; void overlay.offsetWidth;
+  overlay.classList.add('show', team);
+  setTimeout(() => {
+    resetBall();
+    match.goalPaused = false;
+    lastFrame = performance.now();
+  }, 1500);
 }
 function resetBall() {
-  match.ball.x = W/2; match.ball.y = H/2; match.ball.vx = 0; match.ball.vy = 0;
-  match.entities.forEach(e => { e.x = e.homeX; e.y = e.homeY; e.vx = 0; e.vy = 0; e.shootCooldown = 0; });
+  match.ball.x = W/2; match.ball.y = H/2;
+  match.ball.vx = 0; match.ball.vy = 0;
+  match.entities.forEach(e => {
+    e.x = e.homeX; e.y = e.homeY;
+    e.vx = 0; e.vy = 0; e.shootCooldown = 0;
+  });
   if (match.mode !== 'online-guest') autoAssignControllers();
 }
+
 function fillRoundRect(x, y, w, h, r) {
   ctx.beginPath();
   ctx.moveTo(x + r, y);
@@ -1631,7 +1853,11 @@ function drawPlayer(e) {
     ctx.strokeStyle = col; ctx.lineWidth = 3;
     ctx.beginPath(); ctx.ellipse(x, y + r * 0.85, r * 1.45, r * 0.55, 0, 0, Math.PI * 2); ctx.stroke();
     ctx.fillStyle = col;
-    ctx.beginPath(); ctx.moveTo(x, y - r * 1.65); ctx.lineTo(x - r * 0.45, y - r * 2.25); ctx.lineTo(x + r * 0.45, y - r * 2.25); ctx.closePath(); ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(x, y - r * 1.65);
+    ctx.lineTo(x - r * 0.45, y - r * 2.25);
+    ctx.lineTo(x + r * 0.45, y - r * 2.25);
+    ctx.closePath(); ctx.fill();
   }
 }
 function drawBall(b) {
@@ -1691,6 +1917,7 @@ function render() {
     ctx.fillText(localCtrl === 'p2' ? 'P2 STAMINA' : 'P1 STAMINA', barX + 6, barY + barH / 2);
   }
 }
+
 function hostBroadcastState() {
   if (!match || !match.running || gameMode !== 'online-host') return;
   const ctrlP1Idx = match.entities.findIndex(e => e.controlledBy === 'p1');
@@ -1730,9 +1957,10 @@ function applySnapshot(msg) {
 function guestSendInput() {
   if (!match || !match.running || gameMode !== 'online-guest') return;
   const p2 = match.entities.find(e => e.controlledBy === 'p2');
-  const mv = p2 ? getLocalMoveVector(p2) : { x: 0, y: 0 };
+  const mv = p2 ? getP1MoveVector(p2) : { x: 0, y: 0 };
   netSend({ type: 'input', dx: mv.x, dy: mv.y, sprint: sprintHeld || !!keys['g'] || !!keys['shift'] });
 }
+
 function endMatch() {
   if (!match || !match.running) return;
   match.running = false;
@@ -1744,9 +1972,12 @@ function endMatch() {
   const overlay = document.getElementById('goal-overlay');
   overlay.textContent = 'FULL TIME'; overlay.className = ''; void overlay.offsetWidth;
   overlay.classList.add('show', 'neutral');
-  if (gameMode === 'online-host') netSend({ type: 'match_end', you: match.score.you, rival: match.score.rival, stats: match.stats });
+  if (gameMode === 'online-host') {
+    netSend({ type: 'match_end', you: match.score.you, rival: match.score.rival, stats: match.stats });
+  }
   setTimeout(() => showResultFromValues(match.score.you, match.score.rival, match.stats, gameMode), 1400);
 }
+
 function showResultFromValues(you, rival, stats, mode) {
   showScreen('screen-result');
   document.getElementById('final-score').textContent = `${you} - ${rival}`;
@@ -1766,41 +1997,60 @@ function showResultFromValues(you, rival, stats, mode) {
   const youPct = stats ? Math.round((stats.youPossession / total) * 100) : 50;
   const rivalPct = 100 - youPct;
   let quizInfo = '';
-  if (mode === 'solo') quizInfo = `<div class="label">Quiz correct</div><div class="val">${state.p1Correct} / ${TOTAL_QUESTIONS_SOLO}</div>`;
-  else if (mode === 'online-guest') quizInfo = `<div class="label">Your quiz</div><div class="val">${state.p2Correct} / ${Q_PER_PLAYER_ONLINE}</div><div class="label">Opponent quiz</div><div class="val">${state.p1Correct} / ${Q_PER_PLAYER_ONLINE}</div>`;
-  else quizInfo = `<div class="label">Your quiz</div><div class="val">${state.p1Correct} / ${Q_PER_PLAYER_ONLINE}</div><div class="label">Opponent quiz</div><div class="val">${state.p2Correct} / ${Q_PER_PLAYER_ONLINE}</div>`;
+  if (mode === 'solo') {
+    quizInfo = `<div class="label">Quiz correct</div><div class="val">${state.p1Correct} / 5</div>`;
+  } else if (mode === 'local-2p') {
+    quizInfo = `<div class="label">P1 quiz</div><div class="val">${state.p1Correct} / 5</div><div class="label">P2 quiz</div><div class="val">${state.p2Correct} / 5</div>`;
+  } else if (mode === 'online-guest') {
+    quizInfo = `<div class="label">Your quiz</div><div class="val">${state.p2Correct} / 5</div><div class="label">Opponent quiz</div><div class="val">${state.p1Correct} / 5</div>`;
+  } else {
+    quizInfo = `<div class="label">Your quiz</div><div class="val">${state.p1Correct} / 5</div><div class="label">Opponent quiz</div><div class="val">${state.p2Correct} / 5</div>`;
+  }
   document.getElementById('stats').innerHTML = `
     <div class="label">Possession</div><div class="val">${youPct}% – ${rivalPct}%</div>
     <div class="label">Shots</div><div class="val">${stats?.youShots || 0} – ${stats?.rivalShots || 0}</div>
     ${quizInfo}`;
 }
+
 window.addEventListener('keydown', e => {
-  const k = e.key.toLowerCase(); keys[k] = true;
+  const k = e.key.toLowerCase();
+  keys[k] = true;
   if (['arrowup','arrowdown','arrowleft','arrowright'].includes(k)) e.preventDefault();
   if (!match || !match.running) return;
-  if (k === 's') { e.preventDefault(); localShoot(); }
-  else if (k === 'p') { e.preventDefault(); localPass(); }
-  else if (k === 'g') { e.preventDefault(); }
+
+  if (match.mode === 'local-2p') {
+    if (k === 's') { e.preventDefault(); shootFor('p1'); }
+    else if (k === 'p') { e.preventDefault(); passFor('p1'); }
+    else if (k === '.') { e.preventDefault(); shootFor('p2'); }
+    else if (k === ',') { e.preventDefault(); passFor('p2'); }
+  } else {
+    if (k === 's') { e.preventDefault(); localShoot(); }
+    else if (k === 'p') { e.preventDefault(); localPass(); }
+  }
 });
 window.addEventListener('keyup', e => {
   const k = e.key.toLowerCase(); keys[k] = false;
   if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') keys['shift'] = false;
 });
+
 function toCanvasCoords(clientX, clientY) {
   const rect = canvas.getBoundingClientRect();
   return { x: (clientX - rect.left) / rect.width * W, y: (clientY - rect.top) / rect.height * H };
 }
 canvas.addEventListener('pointerdown', e => {
   e.preventDefault(); pointer.active = true;
-  const p = toCanvasCoords(e.clientX, e.clientY); pointer.x = p.x; pointer.y = p.y;
+  const p = toCanvasCoords(e.clientX, e.clientY);
+  pointer.x = p.x; pointer.y = p.y;
   canvas.setPointerCapture(e.pointerId);
 });
 canvas.addEventListener('pointermove', e => {
   if (!pointer.active) return;
-  const p = toCanvasCoords(e.clientX, e.clientY); pointer.x = p.x; pointer.y = p.y;
+  const p = toCanvasCoords(e.clientX, e.clientY);
+  pointer.x = p.x; pointer.y = p.y;
 });
 canvas.addEventListener('pointerup', () => { pointer.active = false; });
 canvas.addEventListener('pointercancel', () => { pointer.active = false; });
+
 function localShoot() {
   if (!match || match.goalPaused) return;
   if (gameMode === 'online-guest') netSend({ type: 'action', action: 'shoot' });
@@ -1850,6 +2100,7 @@ function passFor(controllerId) {
   const speed = Math.min(PASS_SPEED, 200 + pd * 1.1);
   ball.vx = (pdx / pd) * speed; ball.vy = (pdy / pd) * speed;
 }
+
 const btnShoot = document.getElementById('btn-shoot');
 const btnPass = document.getElementById('btn-pass');
 btnShoot.addEventListener('pointerdown', e => { e.preventDefault(); localShoot(); });
@@ -1857,6 +2108,7 @@ btnPass.addEventListener('pointerdown', e => { e.preventDefault(); localPass(); 
 document.getElementById('btn-end').addEventListener('click', () => {
   if (match && match.running) { match.timeRemaining = 0; endMatch(); }
 });
+
 function resizeCanvas() {
   const container = document.getElementById('pitch-container');
   const w = container.clientWidth, h = container.clientHeight;
@@ -1866,20 +2118,27 @@ function resizeCanvas() {
   canvas.style.width = cw + 'px'; canvas.style.height = ch + 'px';
 }
 window.addEventListener('resize', resizeCanvas);
+
 document.getElementById('btn-fullscreen').addEventListener('click', () => {
   if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
   else document.exitFullscreen();
 });
+
 function backToLobby() {
-  clearQuizTimer(); showScreen('screen-start');
+  clearQuizTimer();
+  showScreen('screen-start');
   if (match) { match.running = false; match = null; }
   if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
-  joy.active = false; joy.x = 0; joy.y = 0; joyKnob.style.transform = 'translate(0,0)';
+  joy.active = false; joy.x = 0; joy.y = 0;
+  joyKnob.style.transform = 'translate(0,0)';
   netClose();
 }
-document.getElementById('btn-solo').addEventListener('click', () => { netClose(); startSolo(); });
+
+document.getElementById('btn-solo').addEventListener('click', () => { startSolo(); });
+document.getElementById('btn-local').addEventListener('click', () => { startLocal2P(); });
 document.getElementById('btn-restart').addEventListener('click', backToLobby);
 document.getElementById('btn-cannot-back').addEventListener('click', backToLobby);
+
 resizeCanvas();
 </script>
 </body>
