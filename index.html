@@ -2127,7 +2127,18 @@ document.getElementById('btn-fullscreen').addEventListener('click', () => {
 function backToLobby() {
   clearQuizTimer();
   showScreen('screen-start');
-  if (match) { match.running = false; match = null; }
+  if (match) { match.running = false; match = null; }Now **you can switch to any of your 11 players**, including the keeper.
+
+| Button | Key | What it does |
+|---|---|---|
+| **SWITCH** (box turns green) | **C** | Goes to the next player. Keep pressing until you get the one you want |
+| **BALL** | **V** | Goes back to the player near the ball (box turns blue) |
+
+- You can also **click or tap** any of your players to choose him directly.
+- In **Local 2P**, Player 2 uses **M** to switch and **N** for the ball player.
+- When the ball is near your goal, control still goes to the keeper automatically.
+
+I tested it with a host and a guest, and both could switch to all 11 players. Download the new `math-football.html`, send it to your friend, and close the old game tabs before opening it.
   if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
   joy.active = false; joy.x = 0; joy.y = 0;
   joyKnob.style.transform = 'translate(0,0)';
