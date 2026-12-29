@@ -83,10 +83,10 @@
   }
   .join-row { display: flex; gap: 10px; }
   .join-row input {
-    flex: 1; background: #1b253e; border: 2px solid #31406a; border-radius: 10px;
+    flex: 1; min-width: 0; background: #1b253e; border: 2px solid #31406a; border-radius: 10px;
     padding: 12px 14px; color: #fff; font-size: 1.05rem; font-weight: 800;
     letter-spacing: 4px; text-transform: uppercase; text-align: center;
-    outline: none; font-family: inherit;
+    outline: none; font-family: inherit; user-select: text; -webkit-user-select: text;
   }
   .btn-join {
     background: #2ecc71; color: #06210f; padding: 12px 22px; font-size: 1rem;
@@ -289,6 +289,7 @@
     flex: 1; padding: clamp(10px, 1.9vh, 18px) 4px;
     font-size: clamp(.68rem, 1.25vw, .92rem); letter-spacing: 1px;
   }
+  #btn-switch { background: #00e5ff; color: #06210f; }
   #btn-pass { background: rgba(255,255,255,.2); color: #fff; border: 2px solid rgba(255,255,255,.35); }
   #btn-shoot { background: #ffd54f; color: #06210f; box-shadow: 0 4px 0 #c8a62d; flex: 1.3; }
   .final-score { font-size: clamp(2.4rem, 8vw, 4.5rem); font-weight: 900; color: #ffd54f; margin: clamp(12px, 2vh, 24px) 0; }
@@ -305,9 +306,27 @@
     padding: clamp(12px, 2vh, 18px) clamp(26px, 5vw, 50px);
     box-shadow: 0 6px 0 #c8a62d;
   }
+  #screen-start { overflow-y: auto; justify-content: flex-start; touch-action: pan-y; }
+  #screen-start > * { flex-shrink: 0; }
+  #signin { position: fixed; inset: 0; z-index: 500; background: #06210f; display: none;
+    flex-direction: column; gap: 16px; align-items: center; justify-content: center; text-align: center; padding: 20px; }
+  #signin input { margin-right: 8px; }
+  #signin button { background: #fff; color: #222; padding: 14px 24px; font-size: 1rem; }
+  #user-line { margin-top: 10px; font-size: .85rem; display: none; }
+  #user-line button { margin-left: 8px; padding: 4px 10px; font-size: .8rem; }
 </style>
 </head>
 <body>
+<div id="signin">
+  <h1>⚽ Math Football</h1>
+  <button id="btn-google" style="display:none">Sign in with Google</button>
+  <div id="name-form" style="display:none">
+    <input id="player-name" maxlength="15" placeholder="Your name" autocomplete="off"
+      style="padding:14px;font-size:1rem;border-radius:12px;border:0;text-align:center;user-select:text;-webkit-user-select:text">
+    <button id="btn-name">Sign in</button>
+  </div>
+  <p id="signin-msg"></p>
+</div>
 <div id="app">
   <button id="btn-fullscreen" title="Toggle fullscreen">⛶</button>
   <div id="quiz-toast" class="quiz-toast"></div>
@@ -315,8 +334,9 @@
 
   <section id="screen-start" class="screen center active">
     <h1>⚽ Math Football</h1>
+    <div id="user-line"><span id="user-name"></span><button id="btn-signout">Sign out</button></div>
     <p>5 questions → team reward → 10-min match.<br>
-       5/5 → PSG/RM · 4/5 → Al Nassr/Chelsea · 3/5 → Barça/City · 1-2/5 → can't play.<br>
+       5/5 → PSG/RM · 4/5 → Al Nassr/Chelsea · 3/5 → Barça/City · 1-2/5 → can't play (Online: everyone plays).<br>
        <b>Keeper control:</b> when ball is near your keeper, you control the keeper!</p>
     <div class="menu-cards">
       <div class="menu-card">
@@ -355,7 +375,7 @@
         <button class="btn-cancel" id="btn-cancel">Cancel</button>
       </div>
       <div class="modal-footer">
-        Works between 2 tabs on same PC (instant via BroadcastChannel), or 2 devices via PeerJS/MQTT.
+        Works between 2 tabs on same PC (instant via BroadcastChannel), or 2 devices via PeerJS.
       </div>
     </div>
   </div>
@@ -413,6 +433,9 @@
     </div>
     <div id="hint"></div>
     <div id="controls">
+      <button id="btn-switch">SWITCH (C)</button>
+      <button id="btn-switch2" style="display:none">SWITCH (M)</button>
+      <button id="btn-ball" style="background:#1e88e5;color:#fff">BALL (V)</button>
       <button id="btn-pass">PASS (P)</button>
       <button id="btn-shoot">SHOOT (S)</button>
     </div>
@@ -429,10 +452,7 @@
 
 <script>
 /* =========================================================
-   MATH FOOTBALL — KEEPER CONTROL FIXED
-   - Ball near keeper (< 140px) → keeper is auto-controlled!
-   - Works in ALL modes (Solo, Local 2P, Online Host/Guest)
-   - Local 2P: P1 auto-switches to nearest player/keeper too
+   MATH FOOTBALL — KEEPER CONTROL + ONLINE 1v1 FIXED
    ========================================================= */
 
 const ANSWER_DELAY = 160;
@@ -453,8 +473,6 @@ const PASS_SPEED = 360;
 const STAMINA_MAX = 100;
 const SPRINT_DRAIN = 5;
 const STAMINA_RECOVER = 15;
-
-/* ★ Keeper control radius — ball within this distance of keeper forces keeper control ★ */
 const KEEPER_CONTROL_RADIUS = 140;
 
 const ICE_CFG = {
@@ -506,6 +524,7 @@ let resendTimer = null;
 let roomCode = null;
 let myClientId = 'mfc_' + Math.random().toString(16).slice(2, 10);
 let bc = null;
+let linkMode = null;   // channel that reached the friend
 let peerjsPeer = null, peerjsConn = null;
 let mqttClient = null, mqttTopic = null;
 let presenceTimer = null, guestRetryTimer = null, connectTimeout = null;
@@ -562,15 +581,16 @@ function shuffleRng(arr, rng) {
   return arr;
 }
 
+function isOnline() { return gameMode === 'online-host' || gameMode === 'online-guest'; }
+/* FIX: in Online 1v1 every score can play */
 function tierTeams(correct) {
   if (correct >= 5) return ['PSG', 'Real Madrid'];
   if (correct === 4) return ['Al Nassr', 'Chelsea'];
-  if (correct === 3) return ['Barcelona', 'Manchester City'];
+  if (correct === 3 || isOnline()) return ['Barcelona', 'Manchester City'];
   return null;
 }
-function canPlayMatch(c) { return c >= 3; }
+function canPlayMatch(c) { return isOnline() || c >= 3; }
 function assignTeamsForOnline(p1, p2) {
-  if (!canPlayMatch(p1) || !canPlayMatch(p2)) return null;
   const t1 = tierTeams(p1), t2 = tierTeams(p2);
   let p1Team, p2Team;
   if (p1 === p2) { p1Team = t1[0]; p2Team = t1[1]; }
@@ -707,9 +727,7 @@ function endJoy(e) {
 joystickEl.addEventListener('pointerup', endJoy);
 joystickEl.addEventListener('pointercancel', endJoy);
 
-/* =========================================================
-   NETWORK LAYER
-   ========================================================= */
+/* ========== NETWORK ========== */
 const modalEl = document.getElementById('online-modal');
 const roomStatusEl = document.getElementById('room-status');
 const inputCodeEl = document.getElementById('input-room-code');
@@ -743,16 +761,21 @@ function generateRoomCode() {
 }
 
 function netSend(obj) {
-  if (netMode === 'bc') {
-    if (bc) { obj.from = myClientId; try { bc.postMessage(obj); } catch(e) {} }
-  } else if (netMode === 'peerjs') {
-    if (peerjsConn && peerjsConn.open) { try { peerjsConn.send(obj); } catch(e) {} }
-  } else if (netMode === 'mqtt') {
-    if (mqttClient && mqttClient.connected && mqttTopic) {
-      obj.from = myClientId;
-      try { mqttClient.publish(mqttTopic, JSON.stringify(obj), { qos: 0 }); } catch(e) {}
-    }
+  obj.from = myClientId;
+  // before the friend is found, try every channel; after that, only the working one
+  const use = m => !linkMode || linkMode === m;
+  if (use('bc') && bc) { try { bc.postMessage(obj); } catch(e) {} }
+  if (use('peerjs') && peerjsConn && peerjsConn.open) { try { peerjsConn.send(obj); } catch(e) {} }
+  if (use('mqtt') && mqttClient && mqttClient.connected && mqttTopic) {
+    try { mqttClient.publish(mqttTopic, JSON.stringify(obj), { qos: 0 }); } catch(e) {}
   }
+}
+function receive(msg, via) {
+  if (!msg || msg.from === myClientId) return;
+  const hello = (msg.type === 'join_request' && currentRole === 'host') ||
+                (msg.type === 'host_welcome' && currentRole === 'guest');
+  if (hello && !linkMode) linkMode = via;
+  handleRemoteMessage(msg);
 }
 
 function netClose() {
@@ -767,7 +790,7 @@ function netClose() {
   if (peerjsConn) { try { peerjsConn.close(); } catch(e) {} peerjsConn = null; }
   if (peerjsPeer) { try { peerjsPeer.destroy(); } catch(e) {} peerjsPeer = null; }
   if (mqttClient) { try { mqttClient.end(true); } catch(e) {} mqttClient = null; }
-  netMode = null; currentRole = null; remoteReady = false;
+  netMode = null; linkMode = null; currentRole = null; remoteReady = false;
   localQuizDone = false; remoteQuizDone = false;
   roomCode = null; mqttTopic = null;
   hideConnBadge();
@@ -805,13 +828,11 @@ function handleRemoteMessage(msg) {
     checkBothQuizDone();
     return;
   }
-  if (msg.type === 'cannot_match') {
-    showCannotMatch(state.p2Correct, Q_PER_PLAYER_ONLINE, 'Opponent needs at least 3 correct answers to play the match.');
-    return;
-  }
   if (msg.type === 'start_match') {
     netSend({ type: 'match_ack' });
-    if (gameMode === 'online-guest') {
+    /* FIX: start only once */
+    if (gameMode === 'online-guest' && !match) {
+      clearResend();
       state.p1Correct = msg.hostCorrect;
       state.p2Correct = msg.guestCorrect;
       state.hostTeamName = msg.hostTeam;
@@ -828,6 +849,9 @@ function handleRemoteMessage(msg) {
   if (msg.type === 'action' && gameMode === 'online-host') {
     if (msg.action === 'shoot') shootFor('p2');
     else if (msg.action === 'pass') passFor('p2');
+    else if (msg.action === 'switch') switchPlayer('p2');
+    else if (msg.action === 'ball') ballPlayer('p2');
+    else if (msg.action === 'pick' && match) choosePlayer('p2', msg.index);
     return;
   }
   if (msg.type === 'state' && gameMode === 'online-guest') {
@@ -845,6 +869,7 @@ function handleRemoteMessage(msg) {
   }
   if (msg.type === 'match_end' && gameMode === 'online-guest') {
     if (match) { match.running = false; if (rafId) cancelAnimationFrame(rafId); }
+    if (inputTimer) { clearInterval(inputTimer); inputTimer = null; }
     const stats = msg.stats ? {
       youShots: msg.stats.rivalShots, rivalShots: msg.stats.youShots,
       youPossession: msg.stats.rivalPossession, rivalPossession: msg.stats.youPossession
@@ -866,7 +891,7 @@ function tryBroadcastChannel(code) {
   if (!window.BroadcastChannel) return false;
   try {
     bc = new BroadcastChannel('mfb_' + code);
-    bc.onmessage = ev => handleRemoteMessage(ev.data);
+    bc.onmessage = ev => receive(ev.data, 'bc');
     netMode = 'bc';
     if (currentRole === 'host') {
       setStatusOK(`<b>Room ready!</b><br>Share this code:<br><div class="room-code-display">${code}</div><span class="conn-dot wait"></span>Open a 2nd tab and Join…`);
@@ -899,13 +924,13 @@ function hostPeerJS(code) {
     peerjsPeer.on('open', () => { if (settled) return; settled = true; clearTimeout(timer); resolve(); });
     peerjsPeer.on('connection', conn => {
       peerjsConn = conn;
-      conn.on('open', () => { netMode = 'peerjs'; onRemoteConnected(); });
+      conn.on('open', () => { if (!linkMode) linkMode = 'peerjs'; onRemoteConnected(); });
       conn.on('data', data => {
         let msg;
         if (typeof data === 'string') { try { msg = JSON.parse(data); } catch(e) { return; } }
         else if (data && typeof data === 'object') msg = data;
         else return;
-        handleRemoteMessage(msg);
+        receive(msg, 'peerjs');
       });
       conn.on('error', () => {});
     });
@@ -932,13 +957,13 @@ function joinPeerJS(code) {
       currentConn.on('open', () => {
         if (settled) return;
         settled = true; clearTimeout(timer); if (attemptTimer) clearTimeout(attemptTimer);
-        netMode = 'peerjs';
+        if (!linkMode) linkMode = 'peerjs';
         currentConn.on('data', data => {
           let msg;
           if (typeof data === 'string') { try { msg = JSON.parse(data); } catch(e) { return; } }
           else if (data && typeof data === 'object') msg = data;
           else return;
-          handleRemoteMessage(msg);
+          receive(msg, 'peerjs');
         });
         currentConn.on('error', () => {});
         resolve();
@@ -977,7 +1002,7 @@ function connectMQTTWithCode(code) {
       mqttConnect(url).then(() => {
         mqttClient.on('message', (topic, payload) => {
           if (topic !== mqttTopic) return;
-          try { handleRemoteMessage(JSON.parse(payload.toString())); } catch(e) {}
+          try { receive(JSON.parse(payload.toString()), 'mqtt'); } catch(e) {}
         });
         mqttClient.subscribe(mqttTopic, { qos: 1 }, err => {
           if (err) { try { mqttClient.end(true); } catch(e) {} next(); return; }
@@ -997,6 +1022,7 @@ async function startHostRoom(code) {
   hideRetry();
 
   if (tryBroadcastChannel(code)) {
+    connectMQTTWithCode(code).catch(() => {});
     hostPeerJS(code).then(() => {
       if (!remoteReady) {
         setStatusOK(`<b>Room ready!</b><br>Share this code:<br><div class="room-code-display">${code}</div><span class="conn-dot wait"></span>Waiting for friend (other device or 2nd tab)…`);
@@ -1034,7 +1060,16 @@ async function startJoinRoom(code) {
     joinPeerJS(code).then(() => {
       if (!remoteReady) onRemoteConnected();
     }).catch(() => {});
-    return;
+    setTimeout(() => {
+      if (!remoteReady && roomCode === code && currentRole === 'guest') {
+        setStatusLoading('Trying relay connection…');
+        connectMQTTWithCode(code).catch(() => {});
+      }
+    }, 5000);
+    connectTimeout = setTimeout(() => {
+      if (!remoteReady) setStatusError(`❌ Could not reach room <b>${code}</b>. Check the code and internet, then press Retry.`);
+    }, 25000);
+    return true;
   }
 
   setStatusLoading('Connecting fast (PeerJS)…');
@@ -1087,9 +1122,7 @@ document.getElementById('btn-cancel').addEventListener('click', () => {
   hideRetry(); roomStatusEl.className = 'room-status'; netClose();
 });
 
-/* =========================================================
-   QUIZ FLOW
-   ========================================================= */
+/* ========== QUIZ ========== */
 function startSolo() {
   clearQuizTimer();
   netClose();
@@ -1189,9 +1222,7 @@ function nextQuestion() {
   qEl.classList.add('flash');
 
   const tag = document.getElementById('quiz-phase-tag');
-  if (gameMode === 'local-2p') {
-    tag.textContent = `${playerLabel} · Question ${displayNum} of ${displayTotal}`;
-  } else if (gameMode === 'solo') {
+  if (gameMode === 'solo') {
     tag.textContent = `Question ${displayNum} of ${displayTotal}`;
   } else {
     tag.textContent = `${playerLabel} · Question ${displayNum} of ${displayTotal}`;
@@ -1288,44 +1319,31 @@ function finishLocalQuiz() {
   }
 
   const myCorrect = gameMode === 'online-host' ? state.p1Correct : state.p2Correct;
-  netSend({ type: 'quiz_done', correct: myCorrect });
-
-  clearResend();
-  resendTimer = setInterval(() => {
-    if (remoteQuizDone && gameMode === 'online-host') { clearResend(); return; }
-    if (gameMode === 'online-guest' && match) { clearResend(); return; }
-    netSend({ type: 'quiz_done', correct: myCorrect });
-  }, 700);
 
   showScreen('screen-wait');
   document.getElementById('wait-title').textContent = 'Quiz Complete!';
   document.getElementById('wait-score').textContent = `${myCorrect} / ${state.qTotal}`;
-
   const tier = tierTeams(myCorrect);
-  const teamEl = document.getElementById('wait-team');
-  if (tier) teamEl.innerHTML = `Your team: <b>${tier[0]}</b> or <b>${tier[1]}</b>`;
-  else teamEl.innerHTML = `You need at least 3 correct to play — <b>can't play</b>`;
+  document.getElementById('wait-team').innerHTML = `Your team: <b>${tier[0]}</b> or <b>${tier[1]}</b>`;
   document.getElementById('wait-text').textContent = 'Waiting for opponent…';
+
+  clearResend();
+  netSend({ type: 'quiz_done', correct: myCorrect });
+  /* Guest repeats until the match starts. Host waits for the guest. */
+  if (gameMode === 'online-guest') {
+    resendTimer = setInterval(() => {
+      if (match) { clearResend(); return; }
+      netSend({ type: 'quiz_done', correct: myCorrect });
+    }, 700);
+  }
 
   checkBothQuizDone();
 }
 
+/* FIX: host starts the match once and repeats until the friend receives it */
 function checkBothQuizDone() {
+  if (match || gameMode !== 'online-host') return;
   if (!localQuizDone || !remoteQuizDone) return;
-  if (gameMode !== 'online-host') return;
-
-  if (!canPlayMatch(state.p1Correct) || !canPlayMatch(remoteCorrect)) {
-    clearResend();
-    netSend({ type: 'cannot_match' });
-    if (!canPlayMatch(state.p1Correct)) {
-      showCannotMatch(state.p1Correct, Q_PER_PLAYER_ONLINE,
-        `You got ${state.p1Correct}/5. Need at least 3 to play.`);
-    } else {
-      showCannotMatch(state.p1Correct, Q_PER_PLAYER_ONLINE,
-        `Opponent only got ${remoteCorrect}/5. They need 3 to play.`);
-    }
-    return;
-  }
 
   const assigned = assignTeamsForOnline(state.p1Correct, remoteCorrect);
   state.p2Correct = remoteCorrect;
@@ -1342,30 +1360,28 @@ function checkBothQuizDone() {
 
   clearResend();
   netSend(startMsg);
-  resendTimer = setInterval(() => { netSend(startMsg); }, 500);
-  setTimeout(clearResend, 3000);
+  resendTimer = setInterval(() => netSend(startMsg), 500);
 
   startMatch('online-host', assigned.p1Team, assigned.p2Team);
 }
 
-/* =========================================================
-   MATCH
-   ========================================================= */
+/* ========== MATCH ========== */
 function makeEntity(x, y, team, role, homeX, homeY, number) {
   return { x, y, vx: 0, vy: 0, team, role, homeX, homeY, number,
     controlledBy: null, radius: role === 'keeper' ? 14 : 11,
     shootCooldown: 0, stamina: STAMINA_MAX };
 }
+/* 'you' defends the LEFT goal and attacks RIGHT; 'rival' is the opposite */
 function createTeam(team) {
   const entities = [];
-  const isRight = team === 'you';
-  const gkX = isRight ? 25 : W - 25;
+  const isLeft = team === 'you';
+  const gkX = isLeft ? 25 : W - 25;
   entities.push(makeEntity(gkX, H/2, team, 'keeper', gkX, H/2, 1));
-  const dfX = isRight ? 115 : W - 115;
+  const dfX = isLeft ? 115 : W - 115;
   [80, 190, 310, 420].forEach((y, i) => entities.push(makeEntity(dfX, y, team, 'defender', dfX, y, 2 + i)));
-  const mfX = isRight ? 230 : W - 230;
+  const mfX = isLeft ? 230 : W - 230;
   [80, 190, 310, 420].forEach((y, i) => entities.push(makeEntity(mfX, y, team, 'midfielder', mfX, y, 6 + i)));
-  const fwX = isRight ? 370 : W - 370;
+  const fwX = isLeft ? 370 : W - 370;
   [170, 330].forEach((y, i) => entities.push(makeEntity(fwX, y, team, 'forward', fwX, y, 10 + i)));
   return entities;
 }
@@ -1376,9 +1392,7 @@ const ctx = canvas.getContext('2d');
 function startMatch(mode, youTeamName, rivalTeamName) {
   showScreen('screen-match');
   gameMode = mode;
-  const youEntities = createTeam('you');
-  const rivalEntities = createTeam('rival');
-  const all = [...youEntities, ...rivalEntities];
+  const all = [...createTeam('you'), ...createTeam('rival')];
 
   let youMult, rivalMult;
   if (mode === 'solo') {
@@ -1404,7 +1418,7 @@ function startMatch(mode, youTeamName, rivalTeamName) {
     stats: { youShots: 0, rivalShots: 0, youPossession: 0, rivalPossession: 0 },
     timeRemaining: MATCH_TIME, youMult, rivalMult,
     goalPaused: true, running: true, halfTimeShown: false,
-    breakTimer: null, breakLeft: 0
+    breakTimer: null, breakLeft: 0, chosen: {}, cycle: {}
   };
 
   if (mode !== 'online-guest') autoAssignControllers();
@@ -1412,15 +1426,15 @@ function startMatch(mode, youTeamName, rivalTeamName) {
   const hintEl = document.getElementById('hint');
   if (mode === 'local-2p') {
     hintEl.innerHTML =
-      `<b style="color:#ffd54f">P1:</b> F/B/R/L move · S shoot · P pass · G sprint ` +
-      `&nbsp;|&nbsp; <b style="color:#00e5ff">P2:</b> Arrows move · . shoot · , pass · / sprint ` +
+      `<b style="color:#ffd54f">P1:</b> F/B/R/L move · S shoot · P pass · G sprint · C switch ` +
+      `&nbsp;|&nbsp; <b style="color:#00e5ff">P2:</b> Arrows move · . shoot · , pass · / sprint · M switch · N ball ` +
       `&nbsp;|&nbsp; <b>Keeper auto-controlled when ball is near!</b>`;
   } else if (mode === 'online-guest') {
-    hintEl.innerHTML = `<b>You (GUEST):</b> F/B/R/L · S Shoot · P Pass · G Sprint · <b>Keeper auto-controlled when ball near</b>`;
+    hintEl.innerHTML = `<b>You (GUEST, attack LEFT):</b> F/B/R/L · S Shoot · P Pass · G Sprint · C = switch · V = ball player · tap = choose player · <b>Keeper auto-controlled when ball near</b>`;
   } else if (mode === 'online-host') {
-    hintEl.innerHTML = `<b>You (HOST):</b> F/B/R/L · S Shoot · P Pass · G Sprint · <b>Keeper auto-controlled when ball near</b>`;
+    hintEl.innerHTML = `<b>You (HOST, attack RIGHT):</b> F/B/R/L · S Shoot · P Pass · G Sprint · C = switch · V = ball player · tap = choose player · <b>Keeper auto-controlled when ball near</b>`;
   } else {
-    hintEl.innerHTML = `<b>Move:</b> F/B/R/L · <b>S</b> Shoot · <b>P</b> Pass · <b>G</b> Sprint · <b>Keeper auto-controlled when ball near</b>`;
+    hintEl.innerHTML = `<b>Move:</b> F/B/R/L · <b>S</b> Shoot · <b>P</b> Pass · <b>G</b> Sprint · <b>C</b> = switch · <b>V</b> = ball player · tap = choose player · <b>Keeper auto-controlled when ball near</b>`;
   }
 
   document.getElementById('match-tag').textContent =
@@ -1441,6 +1455,7 @@ function startMatch(mode, youTeamName, rivalTeamName) {
   keys = {}; pointer.active = false; sprintHeld = false;
   joy.active = false; joy.x = 0; joy.y = 0;
   joyKnob.style.transform = 'translate(0,0)';
+  remoteInput = { dx: 0, dy: 0, sprint: false };
 
   const overlay = document.getElementById('goal-overlay');
   overlay.textContent = `KICK OFF! ${match.teams.you.name} vs ${match.teams.rival.name}`;
@@ -1448,7 +1463,9 @@ function startMatch(mode, youTeamName, rivalTeamName) {
   void overlay.offsetWidth;
   overlay.classList.add('show', 'neutral');
 
+  const thisMatch = match;
   setTimeout(() => {
+    if (match !== thisMatch || !match.running) return;
     match.goalPaused = false;
     lastFrame = performance.now();
     rafId = requestAnimationFrame(gameLoop);
@@ -1458,36 +1475,85 @@ function startMatch(mode, youTeamName, rivalTeamName) {
   }, 1200);
 }
 
-/* ★ AUTO-ASSIGN — ALL modes now assign nearest player INCLUDING keeper when ball near ★ */
 function autoAssignControllers() {
   if (!match) return;
   const ball = match.ball;
-
-  // 'you' team controlled by p1 — in solo, local-2p, online-host
   if (match.mode === 'solo' || match.mode === 'local-2p' || match.mode === 'online-host') {
     assignNearest('you', 'p1', ball);
   }
-  // 'rival' team controlled by p2 — in local-2p, online-host
   if (match.mode === 'local-2p' || match.mode === 'online-host') {
     assignNearest('rival', 'p2', ball);
   }
 }
 
+/* Player chosen by hand: SWITCH button/key, or tap on your own player */
+function setControl(controllerId, index) {
+  const team = controllerId === 'p1' ? 'you' : 'rival';
+  const e = match.entities[index];
+  if (!e || e.team !== team) return;
+  match.entities.forEach(o => { if (o !== e && o.controlledBy === controllerId) { o.controlledBy = null; o.vx = 0; o.vy = 0; } });
+  e.controlledBy = controllerId;
+}
+function choosePlayer(controllerId, index) {
+  const e = match.entities[index];
+  if (!e || e.team !== (controllerId === 'p1' ? 'you' : 'rival')) return;
+  match.chosen[controllerId] = index;
+  setControl(controllerId, index);
+}
+/* Ball near my goal, or flying towards it from my half */
+function inDanger(team, ball) {
+  const goalX = team === 'you' ? 0 : W;
+  const towards = team === 'you' ? ball.vx < -80 : ball.vx > 80;
+  return Math.hypot(ball.x - goalX, ball.y - H/2) < 170 || (towards && Math.abs(ball.x - goalX) < W/2);
+}
+/* SWITCH: next player, #1 to #11 (green). BALL: back to the player near the ball (blue). */
+function switchPlayer(controllerId) {
+  if (!match) return;
+  const start = controllerId === 'p1' ? 0 : 11;   // your team is 0-10, the other is 11-21
+  const cur = match.entities.findIndex(e => e.controlledBy === controllerId);
+  choosePlayer(controllerId, cur < 0 ? start : start + (cur - start + 1) % 11);
+}
+function ballPlayer(controllerId) {
+  if (match) delete match.chosen[controllerId];
+}
+function localBall() {
+  if (!match || !match.running) return;
+  if (gameMode === 'online-guest') netSend({ type: 'action', action: 'ball' });
+  else ballPlayer('p1');
+}
+function updateSwitchBox() {
+  if (!match) return;
+  const guest = match.mode === 'online-guest';
+  const boxes = [['btn-switch', guest ? 'p2' : 'p1', 'C']];
+  const second = document.getElementById('btn-switch2');
+  second.style.display = match.mode === 'local-2p' ? '' : 'none';
+  if (match.mode === 'local-2p') boxes.push(['btn-switch2', 'p2', 'M']);
+  boxes.forEach(([id, ctrl, key]) => {
+    const i = match.entities.findIndex(e => e.controlledBy === ctrl);
+    const e = match.entities[i];
+    const green = i >= 0 && match.chosen[ctrl] === i;
+    const who = e ? `#${e.number} ${e.role.toUpperCase()}` : '';
+    const btn = document.getElementById(id);
+    const text = `SWITCH (${key}) ${who}`;
+    if (btn.textContent !== text) btn.textContent = text;
+    btn.style.background = green ? '#2ecc71' : '#1e88e5';
+    btn.style.color = green ? '#06210f' : '#ffffff';
+  });
+}
+function localSwitch() {
+  if (!match || !match.running) return;
+  if (gameMode === 'online-guest') netSend({ type: 'action', action: 'switch' });
+  else switchPlayer('p1');
+}
+
 function assignNearest(team, controllerId, ball) {
-  const keeper = match.entities.find(e => e.team === team && e.role === 'keeper');
+  const keeperIndex = match.entities.findIndex(e => e.team === team && e.role === 'keeper');
   const outfield = match.entities.filter(e => e.team === team && e.role !== 'keeper');
 
-  // ★ KEEPER PRIORITY: if ball is near keeper, ALWAYS control the keeper ★
-  if (keeper) {
-    const dKeeper = Math.hypot(keeper.x - ball.x, keeper.y - ball.y);
-    if (dKeeper < KEEPER_CONTROL_RADIUS) {
-      match.entities.forEach(e => { if (e.controlledBy === controllerId) e.controlledBy = null; });
-      keeper.controlledBy = controllerId;
-      return;
-    }
-  }
+  // Ball going to my goal: I move the keeper. Ball goes back out: I move my selected player.
+  if (inDanger(team, ball)) { setControl(controllerId, keeperIndex); return; }
+  if (match.chosen[controllerId] != null) { setControl(controllerId, match.chosen[controllerId]); return; }
 
-  // Otherwise pick nearest outfield player
   if (!outfield.length) return;
   let best = null, bestD = Infinity;
   for (const e of outfield) {
@@ -1495,7 +1561,6 @@ function assignNearest(team, controllerId, ball) {
     if (d < bestD) { bestD = d; best = e; }
   }
 
-  // Slight stickiness for current outfield player (hysteresis among outfield only)
   const cur = match.entities.find(e => e.controlledBy === controllerId);
   if (cur && outfield.includes(cur)) {
     const dCur = Math.hypot(cur.x - ball.x, cur.y - ball.y);
@@ -1512,8 +1577,8 @@ function updateHud() {
   const oppKey = localKey === 'you' ? 'rival' : 'you';
   const localTeam = match.teams[localKey];
   const oppTeam = match.teams[oppKey];
-  document.getElementById('hud-you').textContent = localKey === 'you' ? match.score.you : match.score.rival;
-  document.getElementById('hud-rival').textContent = localKey === 'you' ? match.score.rival : match.score.you;
+  document.getElementById('hud-you').textContent = match.score[localKey];
+  document.getElementById('hud-rival').textContent = match.score[oppKey];
   const badgeYou = document.getElementById('badge-you');
   const badgeRival = document.getElementById('badge-rival');
   badgeYou.textContent = localTeam.name;
@@ -1529,46 +1594,59 @@ function updateHud() {
   timerEl.classList.toggle('urgent', t <= 10 && t > 0);
 }
 
+function stepGame(now) {
+  const dt = Math.max(0, Math.min((now - lastFrame) / 1000, 0.05));
+  lastFrame = now;
+  if (match.mode === 'online-guest') return;
+  if (match.breakEnd) { tickHalfBreak(); return; }
+  if (match.goalPaused) return;
+  match.timeRemaining -= dt;
+  if (match.timeRemaining <= 0) { match.timeRemaining = 0; updateHud(); endMatch(); return; }
+  if (!match.halfTimeShown && match.timeRemaining <= HALF_TIME) {
+    match.halfTimeShown = true; match.goalPaused = true;
+    startHalfBreak(); updateHud(); return;
+  }
+  update(dt); updateHud();
+}
+
 function gameLoop(now) {
   if (!match || !match.running) return;
-  const dt = Math.min((now - lastFrame) / 1000, 0.05);
-  lastFrame = now;
-  if (!match.goalPaused) {
-    if (match.mode !== 'online-guest') {
-      match.timeRemaining -= dt;
-      if (match.timeRemaining <= 0) { match.timeRemaining = 0; updateHud(); endMatch(); return; }
-      if (!match.halfTimeShown && match.timeRemaining <= HALF_TIME) {
-        match.halfTimeShown = true; match.goalPaused = true;
-        startHalfBreak(); updateHud(); return;
-      }
-      update(dt); updateHud();
-    }
-  }
+  stepGame(now);
+  if (!match.running) return;
   render();
   rafId = requestAnimationFrame(gameLoop);
 }
 
+/* Chrome pauses hidden tabs. A worker clock keeps the HOST game running. */
+let lastHiddenSend = 0;
+const ticker = new Worker(URL.createObjectURL(new Blob(
+  ['setInterval(() => postMessage(0), 16);'], { type: 'text/javascript' })));
+ticker.onmessage = () => {
+  if (!document.hidden || !match || !match.running || match.mode !== 'online-host') return;
+  const now = performance.now();
+  stepGame(now);
+  if (now - lastHiddenSend >= 50) { lastHiddenSend = now; hostBroadcastState(); }
+};
+window.addEventListener('blur', () => { keys = {}; });
+
 function startHalfBreak() {
-  const breakOverlay = document.getElementById('break-overlay');
+  match.breakEnd = performance.now() + HALF_BREAK * 1000;
   match.breakLeft = HALF_BREAK;
-  const renderBreak = () => {
-    breakOverlay.innerHTML =
-      `<div class="big">HALF TIME</div>` +
-      `<div class="small">Second half starts in ${match.breakLeft}s</div>`;
-  };
-  renderBreak();
-  breakOverlay.classList.add('show');
-  match.breakTimer = setInterval(() => {
-    match.breakLeft--;
-    if (match.breakLeft <= 0) {
-      clearInterval(match.breakTimer);
-      match.breakTimer = null;
-      breakOverlay.classList.remove('show');
-      resetBall();
-      match.goalPaused = false;
-      lastFrame = performance.now();
-    } else renderBreak();
-  }, 1000);
+  document.getElementById('break-overlay').classList.add('show');
+  tickHalfBreak();
+}
+function tickHalfBreak() {
+  const breakOverlay = document.getElementById('break-overlay');
+  match.breakLeft = Math.ceil((match.breakEnd - performance.now()) / 1000);
+  if (match.breakLeft <= 0) {
+    match.breakEnd = 0; match.breakLeft = 0;
+    breakOverlay.classList.remove('show');
+    resetBall();
+    match.goalPaused = false;
+    return;
+  }
+  breakOverlay.innerHTML = `<div class="big">HALF TIME</div>` +
+    `<div class="small">Second half starts in ${match.breakLeft}s</div>`;
 }
 
 function getP1MoveVector(player) {
@@ -1637,7 +1715,12 @@ function update(dt) {
     }
   }
 
-  match.entities.forEach(e => { if (!e.controlledBy) updateAIPlayer(e, dt); });
+  // Players move only when a person moves them. (Solo: the computer opponent still plays.)
+  match.entities.forEach(e => {
+    if (e.controlledBy) return;
+    if (match.mode === 'solo' && e.team === 'rival') updateAIPlayer(e, dt);
+    else { e.vx = 0; e.vy = 0; }
+  });
   match.entities.forEach(e => {
     e.x += e.vx * dt; e.y += e.vy * dt;
     e.x = clamp(e.x, e.radius, W - e.radius);
@@ -1758,8 +1841,7 @@ function updateAIPlayer(e, dt) {
   }
   let chase = false;
   if (match.mode === 'solo' && e.team === 'rival') {
-    const chaser = findNearestAI('rival', ball);
-    chase = (chaser === e);
+    chase = (findNearestAI('rival', ball) === e);
   }
   let target;
   if (chase) {
@@ -1783,11 +1865,12 @@ function scoreGoal(team) {
   match.goalPaused = true;
   if (gameMode === 'online-host') netSend({ type: 'goal', team });
   const overlay = document.getElementById('goal-overlay');
-  const scoringTeam = match.teams[team];
-  overlay.textContent = `⚽ GOAL! ${scoringTeam.name}`;
+  overlay.textContent = `⚽ GOAL! ${match.teams[team].name}`;
   overlay.className = ''; void overlay.offsetWidth;
   overlay.classList.add('show', team);
+  const thisMatch = match;
   setTimeout(() => {
+    if (match !== thisMatch || !match.running) return;
     resetBall();
     match.goalPaused = false;
     lastFrame = performance.now();
@@ -1885,6 +1968,7 @@ function drawBall(b) {
   }
 }
 function render() {
+  updateSwitchBox();
   ctx.fillStyle = '#2d8a4a'; ctx.fillRect(0, 0, W, H);
   ctx.fillStyle = 'rgba(0,0,0,0.05)';
   for (let i = 0; i < 8; i++) if (i % 2 === 0) ctx.fillRect(i * (W/8), 0, W/8, H);
@@ -1928,7 +2012,8 @@ function hostBroadcastState() {
     s: [match.score.you, match.score.rival],
     b: [Math.round(match.ball.x), Math.round(match.ball.y)],
     c: [ctrlP1Idx, ctrlP2Idx], e: entities,
-    g: match.goalPaused, h: match.halfTimeShown, br: match.breakLeft
+    ch: match.chosen, g: match.goalPaused, h: match.halfTimeShown, br: match.breakLeft,
+    st: ctrlP2Idx >= 0 ? match.entities[ctrlP2Idx].stamina : STAMINA_MAX
   });
 }
 function applySnapshot(msg) {
@@ -1937,6 +2022,7 @@ function applySnapshot(msg) {
   match.score.you = msg.s[0]; match.score.rival = msg.s[1];
   match.ball.x = msg.b[0]; match.ball.y = msg.b[1];
   match.goalPaused = msg.g;
+  match.chosen = msg.ch || {};
   if (Array.isArray(msg.e)) {
     msg.e.forEach((pos, i) => {
       if (match.entities[i]) { match.entities[i].x = pos[0]; match.entities[i].y = pos[1]; }
@@ -1944,7 +2030,10 @@ function applySnapshot(msg) {
   }
   match.entities.forEach(e => e.controlledBy = null);
   if (msg.c[0] >= 0 && match.entities[msg.c[0]]) match.entities[msg.c[0]].controlledBy = 'p1';
-  if (msg.c[1] >= 0 && match.entities[msg.c[1]]) match.entities[msg.c[1]].controlledBy = 'p2';
+  if (msg.c[1] >= 0 && match.entities[msg.c[1]]) {
+    match.entities[msg.c[1]].controlledBy = 'p2';
+    match.entities[msg.c[1]].stamina = msg.st;
+  }
   updateHud();
   if (msg.h && msg.br > 0) {
     const breakOverlay = document.getElementById('break-overlay');
@@ -1975,7 +2064,11 @@ function endMatch() {
   if (gameMode === 'online-host') {
     netSend({ type: 'match_end', you: match.score.you, rival: match.score.rival, stats: match.stats });
   }
-  setTimeout(() => showResultFromValues(match.score.you, match.score.rival, match.stats, gameMode), 1400);
+  const thisMatch = match;
+  setTimeout(() => {
+    if (match !== thisMatch) return;
+    showResultFromValues(match.score.you, match.score.rival, match.stats, gameMode);
+  }, 1400);
 }
 
 function showResultFromValues(you, rival, stats, mode) {
@@ -2015,17 +2108,23 @@ function showResultFromValues(you, rival, stats, mode) {
 window.addEventListener('keydown', e => {
   const k = e.key.toLowerCase();
   keys[k] = true;
-  if (['arrowup','arrowdown','arrowleft','arrowright'].includes(k)) e.preventDefault();
   if (!match || !match.running) return;
+  if (['arrowup','arrowdown','arrowleft','arrowright'].includes(k)) e.preventDefault();
 
   if (match.mode === 'local-2p') {
     if (k === 's') { e.preventDefault(); shootFor('p1'); }
     else if (k === 'p') { e.preventDefault(); passFor('p1'); }
     else if (k === '.') { e.preventDefault(); shootFor('p2'); }
     else if (k === ',') { e.preventDefault(); passFor('p2'); }
+    else if (k === 'c' && !e.repeat) switchPlayer('p1');
+    else if (k === 'm' && !e.repeat) switchPlayer('p2');
+    else if (k === 'v') ballPlayer('p1');
+    else if (k === 'n') ballPlayer('p2');
   } else {
     if (k === 's') { e.preventDefault(); localShoot(); }
     else if (k === 'p') { e.preventDefault(); localPass(); }
+    else if (k === 'c' && !e.repeat) localSwitch();
+    else if (k === 'v') localBall();
   }
 });
 window.addEventListener('keyup', e => {
@@ -2038,8 +2137,19 @@ function toCanvasCoords(clientX, clientY) {
   return { x: (clientX - rect.left) / rect.width * W, y: (clientY - rect.top) / rect.height * H };
 }
 canvas.addEventListener('pointerdown', e => {
-  e.preventDefault(); pointer.active = true;
+  e.preventDefault();
   const p = toCanvasCoords(e.clientX, e.clientY);
+  if (match && match.running) {
+    const ctrl = gameMode === 'online-guest' ? 'p2' : 'p1';
+    const team = ctrl === 'p1' ? 'you' : 'rival';
+    const i = match.entities.findIndex(o => o.team === team && Math.hypot(o.x - p.x, o.y - p.y) < 26);
+    if (i >= 0) {
+      if (gameMode === 'online-guest') netSend({ type: 'action', action: 'pick', index: i });
+      else choosePlayer(ctrl, i);
+      return;
+    }
+  }
+  pointer.active = true;
   pointer.x = p.x; pointer.y = p.y;
   canvas.setPointerCapture(e.pointerId);
 });
@@ -2104,6 +2214,9 @@ function passFor(controllerId) {
 const btnShoot = document.getElementById('btn-shoot');
 const btnPass = document.getElementById('btn-pass');
 btnShoot.addEventListener('pointerdown', e => { e.preventDefault(); localShoot(); });
+document.getElementById('btn-switch').addEventListener('pointerdown', e => { e.preventDefault(); localSwitch(); });
+document.getElementById('btn-switch2').addEventListener('pointerdown', e => { e.preventDefault(); if (match && match.running) switchPlayer('p2'); });
+document.getElementById('btn-ball').addEventListener('pointerdown', e => { e.preventDefault(); localBall(); });
 btnPass.addEventListener('pointerdown', e => { e.preventDefault(); localPass(); });
 document.getElementById('btn-end').addEventListener('click', () => {
   if (match && match.running) { match.timeRemaining = 0; endMatch(); }
@@ -2112,6 +2225,7 @@ document.getElementById('btn-end').addEventListener('click', () => {
 function resizeCanvas() {
   const container = document.getElementById('pitch-container');
   const w = container.clientWidth, h = container.clientHeight;
+  if (!w || !h) return;
   const aspect = W / H;
   let cw, ch;
   if (w / h > aspect) { ch = h; cw = ch * aspect; } else { cw = w; ch = cw / aspect; }
@@ -2127,18 +2241,11 @@ document.getElementById('btn-fullscreen').addEventListener('click', () => {
 function backToLobby() {
   clearQuizTimer();
   showScreen('screen-start');
-  if (match) { match.running = false; match = null; }Now **you can switch to any of your 11 players**, including the keeper.
-
-| Button | Key | What it does |
-|---|---|---|
-| **SWITCH** (box turns green) | **C** | Goes to the next player. Keep pressing until you get the one you want |
-| **BALL** | **V** | Goes back to the player near the ball (box turns blue) |
-
-- You can also **click or tap** any of your players to choose him directly.
-- In **Local 2P**, Player 2 uses **M** to switch and **N** for the ball player.
-- When the ball is near your goal, control still goes to the keeper automatically.
-
-I tested it with a host and a guest, and both could switch to all 11 players. Download the new `math-football.html`, send it to your friend, and close the old game tabs before opening it.
+  if (match) {
+    if (match.breakTimer) clearInterval(match.breakTimer);
+    match.running = false; match = null;
+  }
+  document.getElementById('break-overlay').classList.remove('show');
   if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
   joy.active = false; joy.x = 0; joy.y = 0;
   joyKnob.style.transform = 'translate(0,0)';
@@ -2151,6 +2258,68 @@ document.getElementById('btn-restart').addEventListener('click', backToLobby);
 document.getElementById('btn-cannot-back').addEventListener('click', backToLobby);
 
 resizeCanvas();
+</script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script>
+/* ===== GOOGLE SIGN-IN: paste YOUR values from the Firebase console here ===== */
+const firebaseConfig = {
+  apiKey: "PASTE_HERE",
+  authDomain: "PASTE_HERE",
+  projectId: "PASTE_HERE",
+  appId: "PASTE_HERE"
+};
+/* Until you paste them, players sign in with their name. */
+if (firebaseConfig.apiKey === "PASTE_HERE") {
+  const box = document.getElementById('signin');
+  const input = document.getElementById('player-name');
+  const line = document.getElementById('user-line');
+  const show = name => {
+    box.style.display = name ? 'none' : 'flex';
+    line.style.display = name ? 'block' : 'none';
+    document.getElementById('user-name').textContent = name ? '👤 ' + name : '';
+  };
+  const signIn = () => {
+    const name = input.value.trim();
+    if (!name) { document.getElementById('signin-msg').textContent = 'Type your name first.'; return; }
+    try { localStorage.setItem('mf_name', name); } catch (e) {}
+    input.blur(); show(name);
+  };
+  document.getElementById('name-form').style.display = 'block';
+  document.getElementById('btn-name').onclick = signIn;
+  /* typing a name must not trigger game keys */
+  input.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') signIn(); });
+  document.getElementById('btn-signout').onclick = () => {
+    try { localStorage.removeItem('mf_name'); } catch (e) {}
+    input.value = ''; show('');
+  };
+  let saved = '';
+  try { saved = localStorage.getItem('mf_name') || ''; } catch (e) {}
+  show(saved);
+} else {
+  const box = document.getElementById('signin');
+  const msg = document.getElementById('signin-msg');
+  const line = document.getElementById('user-line');
+  box.style.display = 'flex';
+  document.getElementById('btn-google').style.display = 'block';
+  if (!window.firebase) {
+    msg.textContent = 'Could not load sign-in. Check your internet and reload.';
+  } else {
+    firebase.initializeApp(firebaseConfig);
+    const auth = firebase.auth();
+    document.getElementById('btn-google').onclick = () => {
+      msg.textContent = '';
+      auth.signInWithPopup(new firebase.auth.GoogleAuthProvider())
+        .catch(err => { msg.textContent = 'Sign-in failed: ' + err.code; });
+    };
+    document.getElementById('btn-signout').onclick = () => auth.signOut().then(() => location.reload());
+    auth.onAuthStateChanged(user => {
+      box.style.display = user ? 'none' : 'flex';
+      line.style.display = user ? 'block' : 'none';
+      document.getElementById('user-name').textContent = user ? '👤 ' + (user.displayName || user.email) : '';
+    });
+  }
+}
 </script>
 </body>
 </html>
