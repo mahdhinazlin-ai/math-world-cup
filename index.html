@@ -386,6 +386,19 @@
     padding: clamp(12px, 2vh, 18px) clamp(26px, 5vw, 50px);
     box-shadow: 0 6px 0 #c8a62d;
   }
+  /* Layout: MOVE + SPRINT on the right; AIM and action buttons on the left */
+  #joystick { left: auto; right: 16px; }
+  #btn-sprint, #btn-sprint.active {
+    left: auto; right: calc(16px + (clamp(110px, 26vw, 140px) - clamp(66px, 15vw, 84px)) / 2);
+    bottom: calc(clamp(110px, 26vw, 140px) + 36px); transform: none;
+  }
+  #btn-sprint.active { transform: translateY(3px); }
+  #aim-pad { right: auto; left: 16px; }
+  #btn-shoot { right: auto; left: clamp(132px, 31vw, 165px); }
+  #btn-pass { right: auto; left: clamp(120px, 28vw, 150px); }
+  #btn-switch { right: auto; left: clamp(14px, 3vw, 34px); }
+  #btn-ball { right: auto; left: calc(clamp(14px, 3vw, 34px) + clamp(58px, 14vw, 72px) + 10px); }
+  #btn-end { left: 50%; transform: translateX(-50%); }
 </style>
 </head>
 <body>
@@ -398,7 +411,7 @@
     <h1>⚽ Math Football</h1>
     <p>5 questions → team reward → 10-min match.<br>
        5/5 → PSG/RM · 4/5 → Al Nassr/Chelsea · 3/5 → Barça/City · 1-2/5 → can't play.<br>
-       <b>Mobile:</b> Left = MOVE · Right = AIM · Middle = <b>SPRINT</b> · SHOOT / PASS buttons!</p>
+       <b>Mobile:</b> Right = MOVE + <b>SPRINT</b> · Left = AIM · SHOOT / PASS buttons!</p>
     <div class="menu-cards">
       <div class="menu-card">
         <h2>🎯 Solo</h2>
@@ -864,7 +877,7 @@ btnSprint.addEventListener('pointerup', e => {
 });
 btnSprint.addEventListener('pointercancel', () => setSprint(false));
 btnSprint.addEventListener('pointerleave', () => { if (sprintHeld) setSprint(false); });
-window.addEventListener('blur', () => setSprint(false));
+window.addEventListener('blur', () => { setSprint(false); keys = {}; });  // no stuck keys
 
 /* =========================================================
    NETWORK LAYER
@@ -1537,7 +1550,7 @@ function startMatch(mode, youTeamName, rivalTeamName) {
   if (mode === 'local-2p') {
     hintEl.innerHTML = `<b>P1:</b> F/B/R/L · S · P · G · Q switch · E ball &nbsp;|&nbsp; <b>P2:</b> Arrows · . · , · / · M switch · N ball &nbsp;|&nbsp; <b>Phone:</b> MOVE · AIM · <b>SPRINT</b> · SHOOT / PASS`;
   } else {
-    hintEl.innerHTML = `<b>Left:</b> MOVE · <b>Right:</b> AIM · <b>Middle:</b> <b>SPRINT</b> (hold) · tap <b>SHOOT</b> / <b>PASS</b> / <b>SWITCH</b> (Q) / <b>BALL</b> (E)`;
+    hintEl.innerHTML = `<b>Right:</b> MOVE · <b>SPRINT</b> (hold) · <b>Left:</b> AIM · tap <b>SHOOT</b> / <b>PASS</b> / <b>SWITCH</b> (Q) / <b>BALL</b> (E)`;
   }
 
   document.getElementById('match-tag').textContent =
@@ -1685,7 +1698,7 @@ function gameLoop(now) {
       if (match.timeRemaining <= 0) { match.timeRemaining = 0; updateHud(); endMatch(); return; }
       if (!match.halfTimeShown && match.timeRemaining <= HALF_TIME) {
         match.halfTimeShown = true; match.goalPaused = true;
-        startHalfBreak(); updateHud(); return;
+        startHalfBreak(); updateHud();   // keep the loop running so the second half plays
       }
       update(dt); updateHud();
     }
@@ -1892,6 +1905,8 @@ function updateAIPlayer(e, dt) {
   const speedMult = e.team === 'you' ? match.youMult : match.rivalMult;
   const baseSpeed = AI_SPEED * speedMult;
   e.shootCooldown = Math.max(0, e.shootCooldown - dt);
+  // a human team's players and keeper move only when a human moves them
+  if (e.team === 'you' || match.mode !== 'solo') { e.vx = 0; e.vy = 0; return; }
   if (e.role === 'keeper') {
     const goalX = e.team === 'you' ? 22 : W - 22;
     const targetY = clamp(ball.y, GOAL_TOP + 18, GOAL_BOTTOM - 18);
@@ -1914,15 +1929,7 @@ function updateAIPlayer(e, dt) {
     }
     return;
   }
-  let chase = false;
-  if (match.mode === 'solo') {
-    if (e.team === 'rival') chase = (findNearestAI('rival', ball) === e);
-  } else {
-    // 2P / online: each team's nearest AI goes for the ball, unless that team's human is already on it
-    const humanOnBall = match.entities.some(p => p.team === e.team && p.controlledBy &&
-      Math.hypot(p.x - ball.x, p.y - ball.y) < 60);
-    chase = !humanOnBall && findNearestAI(e.team, ball) === e;
-  }
+  const chase = findNearestAI('rival', ball) === e;   // only the Solo opponent gets this far
   let target;
   if (chase) {
     const lead = Math.min(0.4, distToBall / 400);
