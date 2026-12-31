@@ -386,19 +386,38 @@
     padding: clamp(12px, 2vh, 18px) clamp(26px, 5vw, 50px);
     box-shadow: 0 6px 0 #c8a62d;
   }
-  /* Layout: MOVE + SPRINT on the right; AIM and action buttons on the left */
+  /* Layout: MOVE and AIM circles on the right; every button on the left */
   #joystick { left: auto; right: 16px; }
-  #btn-sprint, #btn-sprint.active {
-    left: auto; right: calc(16px + (clamp(110px, 26vw, 140px) - clamp(66px, 15vw, 84px)) / 2);
-    bottom: calc(clamp(110px, 26vw, 140px) + 36px); transform: none;
-  }
-  #btn-sprint.active { transform: translateY(3px); }
-  #aim-pad { right: auto; left: 16px; }
-  #btn-shoot { right: auto; left: clamp(132px, 31vw, 165px); }
-  #btn-pass { right: auto; left: clamp(120px, 28vw, 150px); }
-  #btn-switch { right: auto; left: clamp(14px, 3vw, 34px); }
-  #btn-ball { right: auto; left: calc(clamp(14px, 3vw, 34px) + clamp(58px, 14vw, 72px) + 10px); }
+  #aim-pad { right: 16px; bottom: calc(clamp(110px, 26vw, 140px) + 44px); }
+  #btn-shoot, #btn-pass, #btn-sprint, #btn-sprint.active, #btn-switch, #btn-ball { right: auto; transform: none; }
+  #btn-shoot { left: 14px; bottom: 26px; }
+  #btn-sprint, #btn-sprint.active { left: 112px; bottom: 26px; }
+  #btn-pass { left: 14px; bottom: 126px; }
+  #btn-ball { left: 98px; bottom: 126px; }
+  #btn-switch { left: 14px; bottom: 210px; }
+  #btn-shoot:active, #btn-pass:active, #btn-switch:active, #btn-ball:active, #btn-sprint.active { transform: translateY(3px); }
   #btn-end { left: 50%; transform: translateX(-50%); }
+  @media (max-height: 450px) {
+    #joystick, #aim-pad { width: 110px; height: 110px; }
+    #aim-pad { bottom: 154px; }
+  }
+  /* Phones and tablets (touch): MOVE bottom-left, AIM bottom-right. PC keeps the layout above. */
+  @media (hover: none) and (pointer: coarse) {
+    #joystick { left: 16px; right: auto; bottom: 20px; }
+    #aim-pad { right: 16px; left: auto; bottom: 20px; }
+    #btn-shoot { left: 136px; right: auto; bottom: 24px; }
+    #btn-pass { left: 14px; right: auto; bottom: 156px; }
+    #btn-sprint, #btn-sprint.active { left: 98px; right: auto; bottom: 134px; }
+    #btn-switch { right: 14px; left: auto; bottom: 156px; }
+    #btn-ball { right: 98px; left: auto; bottom: 156px; }
+  }
+  @media (hover: none) and (pointer: coarse) and (max-width: 360px) {
+    #joystick { left: 10px; width: 100px; height: 100px; }
+    #aim-pad { right: 10px; width: 100px; height: 100px; }
+    #btn-shoot { left: 128px; width: 64px; height: 64px; }
+    #btn-sprint, #btn-sprint.active { left: 90px; }
+    #btn-ball { right: 80px; }
+  }
 </style>
 </head>
 <body>
@@ -411,7 +430,7 @@
     <h1>⚽ Math Football</h1>
     <p>5 questions → team reward → 10-min match.<br>
        5/5 → PSG/RM · 4/5 → Al Nassr/Chelsea · 3/5 → Barça/City · 1-2/5 → can't play.<br>
-       <b>Mobile:</b> Right = MOVE + <b>SPRINT</b> · Left = AIM · SHOOT / PASS buttons!</p>
+       <b>Mobile:</b> Left = MOVE · Right = AIM · <b>SPRINT</b> · SHOOT / PASS buttons!</p>
     <div class="menu-cards">
       <div class="menu-card">
         <h2>🎯 Solo</h2>
@@ -420,7 +439,7 @@
       </div>
       <div class="menu-card">
         <h2>👥 Local 2P</h2>
-        <div class="desc">2 players on ONE keyboard. P1: F/B/R/L + S/P/G. P2: Arrows + . / , / /.</div>
+        <div class="desc">2 players on ONE keyboard. P1: F/B/R/L + S/P/G. P2: I/K/J/O + . / , / /.</div>
         <button class="card-btn local" id="btn-local">START LOCAL 2P</button>
       </div>
       <div class="menu-card">
@@ -1548,9 +1567,12 @@ function startMatch(mode, youTeamName, rivalTeamName) {
 
   const hintEl = document.getElementById('hint');
   if (mode === 'local-2p') {
-    hintEl.innerHTML = `<b>P1:</b> F/B/R/L · S · P · G · Q switch · E ball &nbsp;|&nbsp; <b>P2:</b> Arrows · . · , · / · M switch · N ball &nbsp;|&nbsp; <b>Phone:</b> MOVE · AIM · <b>SPRINT</b> · SHOOT / PASS`;
+    hintEl.innerHTML = `<b>P1:</b> F/B/R/L or Arrows · S · P · G · Q switch · E ball &nbsp;|&nbsp; <b>P2:</b> I/K/J/O · . · , · / · M switch · N ball &nbsp;|&nbsp; <b>Phone:</b> MOVE · AIM · <b>SPRINT</b> · SHOOT / PASS`;
   } else {
-    hintEl.innerHTML = `<b>Right:</b> MOVE · <b>SPRINT</b> (hold) · <b>Left:</b> AIM · tap <b>SHOOT</b> / <b>PASS</b> / <b>SWITCH</b> (Q) / <b>BALL</b> (E)`;
+    hintEl.innerHTML = `<b>Right:</b> MOVE · AIM &nbsp;|&nbsp; <b>Left:</b> <b>SPRINT</b> (hold) · tap <b>SHOOT</b> / <b>PASS</b> / <b>SWITCH</b> (Q) / <b>BALL</b> (E)`;
+    if (matchMedia('(hover: none) and (pointer: coarse)').matches) {
+      hintEl.innerHTML = `<b>Left:</b> MOVE · <b>SPRINT</b> · SHOOT · PASS &nbsp;|&nbsp; <b>Right:</b> AIM · SWITCH · BALL`;
+    }
   }
 
   document.getElementById('match-tag').textContent =
@@ -1602,32 +1624,29 @@ function assignNearest(team, controllerId, ball, now, force) {
   const keeper = match.entities.find(e => e.team === team && e.role === 'keeper');
   const outfield = match.entities.filter(e => e.team === team && e.role !== 'keeper');
   if (!outfield.length && !keeper) return;
-  if (force) match.manual[controllerId] = false;
+  const current = match.entities.find(e => e.controlledBy === controllerId);
+  const boxed = ballInBox(team);
+  const keeperMustLeave = !!current && current.role === 'keeper' && !boxed;
+  if (force || keeperMustLeave) match.manual[controllerId] = false;
   else if (match.manual[controllerId]) return;
+  // never take the player away while you are moving him
+  if (!force && !keeperMustLeave && current && isSteering(controllerId)) return;
 
-  let desired = null;
-  if (keeper) {
-    const dKeeper = Math.hypot(keeper.x - ball.x, keeper.y - ball.y);
-    if (dKeeper < KEEPER_CONTROL_RADIUS) desired = keeper;
-  }
+  let desired = boxed ? keeper : null;
   if (!desired) {
-    let best = null, bestD = Infinity;
+    let bestD = Infinity;
     for (const e of outfield) {
       const d = Math.hypot(e.x - ball.x, e.y - ball.y);
-      if (d < bestD) { bestD = d; best = e; }
+      if (d < bestD) { bestD = d; desired = e; }
     }
-    desired = best;
   }
-  if (!desired) return;
-
-  const current = match.entities.find(e => e.controlledBy === controllerId);
-  if (current === desired) return;
+  if (!desired || current === desired) return;
 
   const last = (match.controlSwitchAt && match.controlSwitchAt[controllerId]) || 0;
-  if (!force && current && (now - last) < SWITCH_COOLDOWN_MS) return;
+  const urgent = force || keeperMustLeave || desired.role === 'keeper';
+  if (!urgent && current && (now - last) < SWITCH_COOLDOWN_MS) return;
 
-  match.entities.forEach(e => { if (e.controlledBy === controllerId) e.controlledBy = null; });
-  desired.controlledBy = controllerId;
+  giveControl(controllerId, desired);
   if (match.controlSwitchAt) match.controlSwitchAt[controllerId] = now;
 }
 
@@ -1638,11 +1657,29 @@ function giveControl(controllerId, next) {
   });
   next.controlledBy = controllerId;
 }
+/* the keeper can be used only while the ball is inside his team's penalty box */
+function ballInBox(team) {
+  const b = match.ball;
+  return Math.abs(b.y - H/2) <= 120 && (team === 'you' ? b.x <= 100 : b.x >= W - 100);
+}
+function usablePlayers(team) {
+  return match.entities.filter(e => e.team === team && (e.role !== 'keeper' || ballInBox(team)));
+}
+/* is this human holding a move control right now? */
+function isSteering(controllerId) {
+  if (controllerId === 'p2') {
+    if (match.mode === 'local-2p') return ['i','j','k','o'].some(k => keys[k]);
+    return !!(remoteInput.dx || remoteInput.dy);
+  }
+  const names = ['f','b','r','l','arrowup','arrowdown','arrowleft','arrowright'];
+  return (match.mode !== 'local-2p' && pointer.active) ||
+    (joy.active && Math.hypot(joy.x, joy.y) > 0.15) || names.some(k => keys[k]);
+}
 function switchPlayer(controllerId) {
   if (!match || !match.running || match.goalPaused) return;
   const current = match.entities.find(e => e.controlledBy === controllerId);
   if (!current) return;
-  const squad = match.entities.filter(e => e.team === current.team);
+  const squad = usablePlayers(current.team);
   giveControl(controllerId, squad[(squad.indexOf(current) + 1) % squad.length]);
   match.manual[controllerId] = true;
 }
@@ -1651,7 +1688,7 @@ function ballPlayer(controllerId) {
   if (!match || !match.running || match.goalPaused) return;
   const team = controllerId === 'p1' ? 'you' : 'rival';
   const dist = e => Math.hypot(e.x - match.ball.x, e.y - match.ball.y);
-  const nearest = match.entities.filter(e => e.team === team).sort((a, b) => dist(a) - dist(b))[0];
+  const nearest = usablePlayers(team).sort((a, b) => dist(a) - dist(b))[0];
   giveControl(controllerId, nearest);
   match.manual[controllerId] = false;
   match.controlSwitchAt[controllerId] = performance.now();
@@ -1767,10 +1804,10 @@ function update(dt) {
     let mv;
     if (match.mode === 'local-2p') {
       let mx = 0, my = 0;
-      if (keys['f']) my -= 1;
-      if (keys['b']) my += 1;
-      if (keys['r']) mx += 1;
-      if (keys['l']) mx -= 1;
+      if (keys['f'] || keys['arrowup']) my -= 1;
+      if (keys['b'] || keys['arrowdown']) my += 1;
+      if (keys['r'] || keys['arrowright']) mx += 1;
+      if (keys['l'] || keys['arrowleft']) mx -= 1;
       if (mx !== 0 || my !== 0) { const l = Math.hypot(mx, my); mv = { x: mx / l, y: my / l }; }
       else mv = { x: 0, y: 0 };
       if (joy.active && Math.hypot(joy.x, joy.y) > 0.15) mv = { x: joy.x, y: joy.y };
@@ -1784,10 +1821,10 @@ function update(dt) {
     const p2 = match.entities.find(e => e.controlledBy === 'p2');
     if (p2) {
       let mx = 0, my = 0;
-      if (keys['arrowup']) my -= 1;
-      if (keys['arrowdown']) my += 1;
-      if (keys['arrowright']) mx += 1;
-      if (keys['arrowleft']) mx -= 1;
+      if (keys['i']) my -= 1;
+      if (keys['k']) my += 1;
+      if (keys['o']) mx += 1;
+      if (keys['j']) mx -= 1;
       let mv = { x: 0, y: 0 };
       if (mx !== 0 || my !== 0) { const l = Math.hypot(mx, my); mv = { x: mx / l, y: my / l }; }
       applyPlayerInput(p2, mv.x, mv.y, !!keys['/'], dt);
@@ -1807,6 +1844,10 @@ function update(dt) {
     e.x += e.vx * dt; e.y += e.vy * dt;
     e.x = clamp(e.x, e.radius, W - e.radius);
     e.y = clamp(e.y, e.radius, H - e.radius);
+    if (e.role === 'keeper' && e.controlledBy) {
+      e.x = e.team === 'you' ? Math.min(e.x, 100) : Math.max(e.x, W - 100);
+      e.y = clamp(e.y, H/2 - 120, H/2 + 120);
+    }
   });
 
   ball.x += ball.vx * dt; ball.y += ball.vy * dt;
@@ -1906,7 +1947,8 @@ function updateAIPlayer(e, dt) {
   const baseSpeed = AI_SPEED * speedMult;
   e.shootCooldown = Math.max(0, e.shootCooldown - dt);
   // a human team's players and keeper move only when a human moves them
-  if (e.team === 'you' || match.mode !== 'solo') { e.vx = 0; e.vy = 0; return; }
+  const someoneMoving = isSteering('p1') || (match.mode === 'local-2p' && isSteering('p2'));
+  if (e.team === 'you' || match.mode === 'online-host' || !someoneMoving) { e.vx = 0; e.vy = 0; return; }
   if (e.role === 'keeper') {
     const goalX = e.team === 'you' ? 22 : W - 22;
     const targetY = clamp(ball.y, GOAL_TOP + 18, GOAL_BOTTOM - 18);
@@ -1929,7 +1971,9 @@ function updateAIPlayer(e, dt) {
     }
     return;
   }
-  const chase = findNearestAI('rival', ball) === e;   // only the Solo opponent gets this far
+  // Solo and Local 2P opponents get this far; they leave the ball to Player 2 when he is on it
+  const chase = findNearestAI('rival', ball) === e && !match.entities.some(p =>
+    p.controlledBy === 'p2' && Math.hypot(p.x - ball.x, p.y - ball.y) < 60);
   let target;
   if (chase) {
     const lead = Math.min(0.4, distToBall / 400);
