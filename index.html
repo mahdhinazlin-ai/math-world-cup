@@ -1301,7 +1301,7 @@ function startSolo() {
 function startLocal2P() {
   clearQuizTimer(); netClose();
   gameMode = 'local-2p';
-  state.qIndex = 0; state.qTotal = 10;
+  state.qIndex = 0; state.qTotal = 5;   // one shared quiz of 5 for both players
   state.p1Correct = 0; state.p2Correct = 0; state.locked = false;
   state.localQuizDone = false; state.currentLocalPlayer = 1;
   const seed1 = (Date.now() + Math.floor(Math.random() * 1e6)) >>> 0;
@@ -1363,7 +1363,7 @@ function nextQuestion() {
   qEl.classList.add('flash');
 
   const tag = document.getElementById('quiz-phase-tag');
-  if (gameMode === 'local-2p') tag.textContent = `${playerLabel} · Question ${displayNum} of ${displayTotal}`;
+  if (gameMode === 'local-2p') tag.textContent = `Question ${displayNum} of ${displayTotal}`;
   else if (gameMode === 'solo') tag.textContent = `Question ${displayNum} of ${displayTotal}`;
   else tag.textContent = `${playerLabel} · Question ${displayNum} of ${displayTotal}`;
 
@@ -1431,9 +1431,10 @@ function finishLocalQuiz() {
   }
 
   if (gameMode === 'local-2p') {
+    state.p2Correct = state.p1Correct;   // both players share the score
     if (!canPlayMatch(state.p1Correct) && !canPlayMatch(state.p2Correct)) {
       showCannotMatch(state.p1Correct, 5,
-        `Neither player got 3/5. P1: ${state.p1Correct}/5, P2: ${state.p2Correct}/5.`);
+        `You got ${state.p1Correct}/5 correct. You need at least 3 correct answers to play the match.`);
       return;
     }
     const t1 = tierTeams(state.p1Correct) || ['Barcelona', 'Manchester City'];
@@ -2252,7 +2253,7 @@ function showResultFromValues(you, rival, stats, mode) {
   if (mode === 'solo') {
     quizInfo = `<div class="label">Quiz correct</div><div class="val">${state.p1Correct} / 5</div>`;
   } else if (mode === 'local-2p') {
-    quizInfo = `<div class="label">P1 quiz</div><div class="val">${state.p1Correct} / 5</div><div class="label">P2 quiz</div><div class="val">${state.p2Correct} / 5</div>`;
+    quizInfo = `<div class="label">Quiz correct</div><div class="val">${state.p1Correct} / 5</div>`;
   } else if (mode === 'online-guest') {
     quizInfo = `<div class="label">Your quiz</div><div class="val">${state.p2Correct} / 5</div><div class="label">Opponent quiz</div><div class="val">${state.p1Correct} / 5</div>`;
   } else {
