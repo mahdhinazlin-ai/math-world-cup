@@ -1665,22 +1665,20 @@ function assignNearest(team, controllerId, ball, now, force) {
   const keeperMustLeave = !!current && current.role === 'keeper' && !boxed && !match.manual[controllerId];
   if (force || keeperMustLeave) match.manual[controllerId] = false;
   else if (match.manual[controllerId]) return;
-  // never take the player away while you are moving him
-  if (!force && !keeperMustLeave && current && isSteering(controllerId)) return;
+  // while the ball is near your player, he stays yours for as long as that lasts
+  const dist = e => Math.hypot(e.x - ball.x, e.y - ball.y);
+  if (!force && !keeperMustLeave && current && dist(current) <= current.radius + ball.radius + 42) return;
 
-  let desired = boxed ? keeper : null;
-  if (!desired) {
-    let bestD = Infinity;
-    for (const e of outfield) {
-      const d = Math.hypot(e.x - ball.x, e.y - ball.y);
-      if (d < bestD) { bestD = d; desired = e; }
-    }
+  // otherwise control goes to whoever is nearest the ball (the keeper only when it is in his box)
+  let desired = null;
+  for (const e of (boxed && keeper ? outfield.concat(keeper) : outfield)) {
+    if (!desired || dist(e) < dist(desired)) desired = e;
   }
   if (!desired || current === desired) return;
 
+  // but you keep each player for at least a quarter of a second
   const last = (match.controlSwitchAt && match.controlSwitchAt[controllerId]) || 0;
-  const urgent = force || keeperMustLeave || desired.role === 'keeper';
-  if (!urgent && current && (now - last) < SWITCH_COOLDOWN_MS) return;
+  if (!force && !keeperMustLeave && current && (now - last) < 250) return;
 
   giveControl(controllerId, desired);
   if (match.controlSwitchAt) match.controlSwitchAt[controllerId] = now;
@@ -1913,7 +1911,7 @@ function update(dt) {
   }
 
   match.entities.forEach(e => {
-    if (e.role === 'keeper' && !e.controlledBy) return;
+    if ((e.role === 'keeper' && !e.controlledBy) || isBlocked(e)) return;
     const dx = ball.x - e.x, dy = ball.y - e.y;
     const d = Math.hypot(dx, dy);
     if (d < e.radius + ball.radius + 4) {
@@ -1960,6 +1958,8 @@ function update(dt) {
   holdBall('p1', sprintHeld || !!keys['g'] || !!keys['w'] || !!keys['shift']);
   if (match.mode === 'local-2p') holdBall('p2', !!keys['/']);
   else if (match.mode === 'online-host') holdBall('p2', !!remoteInput.sprint);
+
+  limitPossession(dt);
 
   let closestTeam = null, closestDist = Infinity;
   match.entities.forEach(e => {
@@ -2097,7 +2097,9 @@ function scoreGoal(team) {
 function resetBall(keepPlaces) {
   match.ball.x = W/2; match.ball.y = H/2;
   match.ball.vx = 0; match.ball.vy = 0;
+  match.holder = null;
   match.entities.forEach(e => {
+    e.blockedUntil = 0;
     if (!keepPlaces) { e.x = e.homeX; e.y = e.homeY; }
     e.vx = 0; e.vy = 0; e.shootCooldown = 0;
   });
@@ -2426,11 +2428,43 @@ function placeForKick(player, dirX, dirY) {
   match.ball.x = player.x + dirX * gap; match.ball.y = player.y + dirY * gap;
 }
 
+/* one player may keep the ball for at most half a second */
+const HOLD_LIMIT = 0.5;
+const isBlocked = e => (e.blockedUntil || 0) > (match.clock || 0);
+function limitPossession(dt) {
+  const ball = match.ball;
+  match.clock = (match.clock || 0) + dt;
+  const gapTo = e => Math.hypot(ball.x - e.x, ball.y - e.y) - e.radius - ball.radius;
+  const toucher = match.entities.filter(e => !isBlocked(e) && gapTo(e) <= 6).sort((a, b) => gapTo(a) - gapTo(b))[0];
+  let h = match.holder;
+  if (h && gapTo(h) > 45) h = match.holder = null;            // he has let it go
+  if (toucher && (!h || (toucher !== h && gapTo(h) > 6))) {   // a new player has it
+    h = match.holder = toucher; match.held = 0;
+  }
+  if (!h) return;
+  match.held += dt;
+  if (match.held < HOLD_LIMIT) return;
+  // a computer player close to goal shoots instead of just letting go
+  if (h.team === 'rival' && !h.controlledBy && match.mode !== 'online-host' && h.x - 30 < 240) {
+    aiShoot(h); h.blockedUntil = match.clock + 1; match.holder = null; return;
+  }
+  // time is up: the ball runs on ahead and this player cannot touch it for a second
+  const moving = Math.hypot(h.vx, h.vy) > 1;
+  const fx = moving ? h.vx : (h.team === 'you' ? 1 : -1);
+  const fy = moving ? h.vy : 0;
+  const len = Math.hypot(fx, fy) || 1, gap = h.radius + ball.radius + 8;
+  ball.x = clamp(h.x + fx / len * gap, ball.radius, W - ball.radius);
+  ball.y = clamp(h.y + fy / len * gap, ball.radius, H - ball.radius);
+  ball.vx = fx / len * 170; ball.vy = fy / len * 170;   // a soft touch, not a shot
+  h.blockedUntil = match.clock + 1;
+  match.holder = null;
+}
+
 function holdBall(controllerId, pressed) {
   if (!pressed) return;
   const player = getEntityByController(controllerId);
   const ball = match.ball;
-  if (!player || performance.now() - (player.kickedAt || -1000) < 500) return;   // let your own kick go
+  if (!player || isBlocked(player) || performance.now() - (player.kickedAt || -1000) < 500) return;   // let your own kick go
   if (Math.hypot(ball.x - player.x, ball.y - player.y) > player.radius + ball.radius + 42) return;
   // in front of you: the way you are running, otherwise the way you are aiming
   const moving = Math.hypot(player.vx, player.vy) > 1;
