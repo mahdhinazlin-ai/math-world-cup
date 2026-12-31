@@ -418,6 +418,15 @@
     #btn-sprint, #btn-sprint.active { left: 90px; }
     #btn-ball { right: 80px; }
   }
+  #btn-gk {
+    left: 98px; bottom: 210px; width: clamp(58px, 14vw, 72px); height: clamp(58px, 14vw, 72px);
+    background: #00897b; color: #fff; font-size: clamp(.55rem, 1.1vw, .7rem);
+    box-shadow: 0 4px 0 #004d40; border: 2px solid #fff;
+  }
+  #btn-gk:active { transform: translateY(3px); }
+  @media (hover: none) and (pointer: coarse) {
+    #btn-gk { left: auto; right: 56px; bottom: 232px; }
+  }
 </style>
 </head>
 <body>
@@ -536,6 +545,7 @@
       <button id="btn-sprint" class="touch-btn">SPRINT</button>
       <button id="btn-switch" class="touch-btn">SWITCH</button>
       <button id="btn-ball" class="touch-btn">BALL</button>
+      <button id="btn-gk" class="touch-btn">KEEPER</button>
 
       <div id="goal-overlay"></div>
       <div id="break-overlay"></div>
@@ -992,7 +1002,7 @@ function handleRemoteMessage(msg) {
     return;
   }
   if (msg.type === 'quiz_done') {
-    remoteQuizDone = true; remoteCorrect = msg.correct;
+    remoteQuizDone = true; remoteCorrect = msg.correct; state.remoteTeam = msg.team;
     checkBothQuizDone();
     return;
   }
@@ -1024,6 +1034,7 @@ function handleRemoteMessage(msg) {
     else if (msg.action === 'pass') passFor('p2', aimVec);
     else if (msg.action === 'switch') switchPlayer('p2');
     else if (msg.action === 'ball') ballPlayer('p2');
+    else if (msg.action === 'gk') keeperPlayer('p2');
     return;
   }
   if (msg.type === 'state' && gameMode === 'online-guest') {
@@ -1415,9 +1426,28 @@ function handleAnswer(choice, btn) {
   }, ANSWER_DELAY);
 }
 
+/* after the quiz: let the player pick one of the two teams their score unlocked */
+function chooseTeam(correct, onPick) {
+  showScreen('screen-wait');
+  document.getElementById('wait-title').textContent = 'Choose your team';
+  document.getElementById('wait-score').textContent = `${correct} / 5`;
+  document.getElementById('wait-text').textContent = 'Tap the team you want to play with';
+  const box = document.getElementById('wait-team');
+  box.innerHTML = '';
+  tierTeams(correct).forEach(name => {
+    const btn = document.createElement('button');
+    btn.className = 'team-choice';
+    btn.textContent = name;
+    btn.style.cssText = 'margin:8px;padding:14px 22px;font-size:1.05rem;font-weight:700;border-radius:12px;border:2px solid #fff;background:#1e88e5;color:#fff;cursor:pointer';
+    btn.addEventListener('click', () => { box.innerHTML = ''; onPick(name); }, { once: true });
+    box.appendChild(btn);
+  });
+}
+const otherTeam = (correct, mine) => tierTeams(correct).find(n => n !== mine);
+
 function finishLocalQuiz() {
   if (state.localQuizDone) return;
-  state.localQuizDone = true; localQuizDone = true;
+  state.localQuizDone = true;
 
   if (gameMode === 'solo') {
     const score = state.p1Correct;
@@ -1425,8 +1455,7 @@ function finishLocalQuiz() {
       showCannotMatch(score, 5, `You got ${score}/5 correct. You need at least 3 correct answers to play the match.`);
       return;
     }
-    const assigned = assignTeamsForSolo(score);
-    setTimeout(() => startMatch('solo', assigned.p1Team, assigned.p2Team), 100);
+    chooseTeam(score, mine => startMatch('solo', mine, otherTeam(score, mine)));
     return;
   }
 
@@ -1437,31 +1466,33 @@ function finishLocalQuiz() {
         `You got ${state.p1Correct}/5 correct. You need at least 3 correct answers to play the match.`);
       return;
     }
-    const t1 = tierTeams(state.p1Correct) || ['Barcelona', 'Manchester City'];
-    const t2 = tierTeams(state.p2Correct) || ['Barcelona', 'Manchester City'];
-    let p1Team = t1[0], p2Team = t2[0];
-    if (p1Team === p2Team) p2Team = t2[1] || t2[0];
-    state.hostTeamName = p1Team; state.guestTeamName = p2Team;
-    setTimeout(() => startMatch('local-2p', p1Team, p2Team), 100);
+    chooseTeam(state.p1Correct, mine => {
+      state.hostTeamName = mine; state.guestTeamName = otherTeam(state.p1Correct, mine);
+      startMatch('local-2p', state.hostTeamName, state.guestTeamName);
+    });
     return;
   }
 
   const myCorrect = gameMode === 'online-host' ? state.p1Correct : state.p2Correct;
-  netSend({ type: 'quiz_done', correct: myCorrect });
+  if (canPlayMatch(myCorrect)) chooseTeam(myCorrect, team => sendQuizDone(myCorrect, team));
+  else sendQuizDone(myCorrect, null);
+}
+function sendQuizDone(myCorrect, myTeam) {
+  localQuizDone = true; state.myTeam = myTeam;
+  netSend({ type: 'quiz_done', correct: myCorrect, team: myTeam });
 
   clearResend();
   resendTimer = setInterval(() => {
     if (remoteQuizDone && gameMode === 'online-host') { clearResend(); return; }
     if (gameMode === 'online-guest' && match) { clearResend(); return; }
-    netSend({ type: 'quiz_done', correct: myCorrect });
+    netSend({ type: 'quiz_done', correct: myCorrect, team: myTeam });
   }, 700);
 
   showScreen('screen-wait');
   document.getElementById('wait-title').textContent = 'Quiz Complete!';
   document.getElementById('wait-score').textContent = `${myCorrect} / ${state.qTotal}`;
-  const tier = tierTeams(myCorrect);
   const teamEl = document.getElementById('wait-team');
-  if (tier) teamEl.innerHTML = `Your team: <b>${tier[0]}</b> or <b>${tier[1]}</b>`;
+  if (myTeam) teamEl.innerHTML = `Your team: <b>${myTeam}</b>`;
   else teamEl.innerHTML = `You need at least 3 correct to play — <b>can't play</b>`;
   document.getElementById('wait-text').textContent = 'Waiting for opponent…';
   checkBothQuizDone();
@@ -1483,6 +1514,10 @@ function checkBothQuizDone() {
   }
 
   const assigned = assignTeamsForOnline(state.p1Correct, remoteCorrect);
+  // use what each player picked; if both picked the same team the guest gets the other one
+  if (state.myTeam) assigned.p1Team = state.myTeam;
+  if (state.remoteTeam) assigned.p2Team = state.remoteTeam;
+  if (assigned.p2Team === assigned.p1Team) assigned.p2Team = otherTeam(remoteCorrect, assigned.p1Team);
   state.p2Correct = remoteCorrect;
   state.hostTeamName = assigned.p1Team;
   state.guestTeamName = assigned.p2Team;
@@ -1568,7 +1603,7 @@ function startMatch(mode, youTeamName, rivalTeamName) {
 
   const hintEl = document.getElementById('hint');
   if (mode === 'local-2p') {
-    hintEl.innerHTML = `<b>P1:</b> F/B/R/L or Arrows · S · P · G · Q switch · E ball &nbsp;|&nbsp; <b>P2:</b> I/K/J/O · . · , · / · M switch · N ball &nbsp;|&nbsp; <b>Phone:</b> MOVE · AIM · <b>SPRINT</b> · SHOOT / PASS`;
+    hintEl.innerHTML = `<b>P1:</b> F/B/R/L or Arrows · S · P · G · Q switch · E ball · T keeper &nbsp;|&nbsp; <b>P2:</b> I/K/J/O · . · , · / · M switch · N ball · U keeper &nbsp;|&nbsp; <b>Phone:</b> MOVE · AIM · <b>SPRINT</b> · SHOOT / PASS`;
   } else {
     hintEl.innerHTML = `<b>Right:</b> MOVE · AIM &nbsp;|&nbsp; <b>Left:</b> <b>SPRINT</b> (hold) · tap <b>SHOOT</b> / <b>PASS</b> / <b>SWITCH</b> (Q) / <b>BALL</b> (E)`;
     if (matchMedia('(hover: none) and (pointer: coarse)').matches) {
@@ -1627,7 +1662,7 @@ function assignNearest(team, controllerId, ball, now, force) {
   if (!outfield.length && !keeper) return;
   const current = match.entities.find(e => e.controlledBy === controllerId);
   const boxed = ballInBox(team);
-  const keeperMustLeave = !!current && current.role === 'keeper' && !boxed;
+  const keeperMustLeave = !!current && current.role === 'keeper' && !boxed && !match.manual[controllerId];
   if (force || keeperMustLeave) match.manual[controllerId] = false;
   else if (match.manual[controllerId]) return;
   // never take the player away while you are moving him
@@ -1693,6 +1728,16 @@ function ballPlayer(controllerId) {
   giveControl(controllerId, nearest);
   match.manual[controllerId] = false;
   match.controlSwitchAt[controllerId] = performance.now();
+}
+function keeperPlayer(controllerId) {
+  if (!match || !match.running || match.goalPaused) return;
+  const team = controllerId === 'p1' ? 'you' : 'rival';
+  giveControl(controllerId, match.entities.find(e => e.team === team && e.role === 'keeper'));
+  match.manual[controllerId] = true;   // stays until SWITCH, BALL or a kickoff
+}
+function localKeeper() {
+  if (gameMode === 'online-guest') netSend({ type: 'action', action: 'gk' });
+  else keeperPlayer('p1');
 }
 function localSwitch() {
   if (gameMode === 'online-guest') netSend({ type: 'action', action: 'switch' });
@@ -1798,7 +1843,7 @@ function update(dt) {
   const ball = match.ball;
   if (match.mode !== 'online-guest') autoAssignControllers();
   const joyMag = joy.active ? Math.hypot(joy.x, joy.y) : 0;
-  const sprintP1 = sprintHeld || !!keys['g'] || !!keys['shift'] || joyMag > 0.92;
+  const sprintP1 = sprintHeld || !!keys['g'] || !!keys['w'] || !!keys['shift'] || joyMag > 0.92;
 
   const p1 = match.entities.find(e => e.controlledBy === 'p1');
   if (p1) {
@@ -1873,12 +1918,22 @@ function update(dt) {
     const d = Math.hypot(dx, dy);
     if (d < e.radius + ball.radius + 4) {
       const ballSpeed = Math.hypot(ball.vx, ball.vy);
-      if (ballSpeed < 8) {
+      const computer = e.team === 'rival' && !e.controlledBy && match.mode !== 'online-host';
+      if (ballSpeed < (computer ? 260 : 8)) {
         const eSpeed = Math.hypot(e.vx, e.vy);
         const ang = eSpeed > 1 ? Math.atan2(e.vy, e.vx) : Math.atan2(-dy, -dx);
         ball.x = e.x + Math.cos(ang) * (e.radius + ball.radius + 2);
         ball.y = e.y + Math.sin(ang) * (e.radius + ball.radius + 2);
         ball.vx = e.vx * 1.15; ball.vy = e.vy * 1.15;
+        if (computer && eSpeed > 1) {
+          // dribble toward the goal, whichever side the computer player reached the ball from
+          const gx = 30 - ball.x, gy = H/2 - ball.y, g = Math.hypot(gx, gy) || 1;
+          ball.x = e.x + gx / g * (e.radius + ball.radius + 2);
+          ball.y = e.y + gy / g * (e.radius + ball.radius + 2);
+          ball.vx = gx / g * eSpeed * 1.15; ball.vy = gy / g * eSpeed * 1.15;
+        }
+        ball.x = clamp(ball.x, ball.radius, W - ball.radius);
+        ball.y = clamp(ball.y, ball.radius, H - ball.radius);
       }
     }
   });
@@ -1900,6 +1955,11 @@ function update(dt) {
       }
     }
   });
+
+  // near the ball, holding SPRINT or W brings it to your feet and keeps it there
+  holdBall('p1', sprintHeld || !!keys['g'] || !!keys['w'] || !!keys['shift']);
+  if (match.mode === 'local-2p') holdBall('p2', !!keys['/']);
+  else if (match.mode === 'online-host') holdBall('p2', !!remoteInput.sprint);
 
   let closestTeam = null, closestDist = Infinity;
   match.entities.forEach(e => {
@@ -1926,6 +1986,29 @@ function moveToward(e, tx, ty, speed) {
   if (d < 2) { e.vx = 0; e.vy = 0; return; }
   e.vx = (dx / d) * speed; e.vy = (dy / d) * speed;
 }
+function aiPass(e) {
+  const ball = match.ball;
+  const marked = match.entities.some(p => p.team !== e.team && p.x < e.x && Math.hypot(p.x - e.x, p.y - e.y) < 75);
+  if (!marked) return false;
+  const open = m => !match.entities.some(p => {      // no opponent standing in the passing lane
+    if (p.team === e.team) return false;
+    const lx = m.x - ball.x, ly = m.y - ball.y;
+    const t = clamp(((p.x - ball.x) * lx + (p.y - ball.y) * ly) / (lx * lx + ly * ly || 1), 0, 1);
+    return Math.hypot(ball.x + lx * t - p.x, ball.y + ly * t - p.y) < p.radius + ball.radius + 8;
+  });
+  const mate = match.entities.filter(m => m.team === e.team && m !== e && m.role !== 'keeper' && !m.controlledBy &&
+    m.x < e.x - 40 && Math.hypot(m.x - e.x, m.y - e.y) < 330 && open(m)).sort((a, b) => a.x - b.x)[0];
+  if (!mate) return false;
+  const dx = mate.x - ball.x, dy = mate.y - ball.y, d = Math.hypot(dx, dy) || 1;
+  const kick = Math.max(280, d + 90);   // faster than the passer can re-trap
+  ball.vx = dx / d * kick; ball.vy = dy / d * kick;
+  return true;
+}
+function findSupporter(ball) {
+  const first = findNearestAI('rival', ball);
+  return match.entities.filter(m => m.team === 'rival' && m !== first && m.role !== 'keeper' && !m.controlledBy)
+    .sort((a, b) => Math.hypot(a.x - ball.x, a.y - ball.y) - Math.hypot(b.x - ball.x, b.y - ball.y))[0];
+}
 function getFormationTarget(e, ball) {
   const ballProgress = e.team === 'you' ? ball.x / W : (W - ball.x) / W;
   const shift = (ballProgress - 0.5) * 220;
@@ -1948,27 +2031,27 @@ function updateAIPlayer(e, dt) {
   const baseSpeed = AI_SPEED * speedMult;
   e.shootCooldown = Math.max(0, e.shootCooldown - dt);
   // a human team's players and keeper move only when a human moves them
-  const someoneMoving = isSteering('p1') || (match.mode === 'local-2p' && isSteering('p2'));
-  if (e.team === 'you' || match.mode === 'online-host' || !someoneMoving) { e.vx = 0; e.vy = 0; return; }
+  if (e.team === 'you' || match.mode === 'online-host') { e.vx = 0; e.vy = 0; return; }
   if (e.role === 'keeper') {
-    const goalX = e.team === 'you' ? 22 : W - 22;
+    const goalX = W - 22;
     const targetY = clamp(ball.y, GOAL_TOP + 18, GOAL_BOTTOM - 18);
-    moveToward(e, goalX, targetY, KEEPER_SPEED * speedMult);
+    moveToward(e, goalX, targetY, KEEPER_SPEED * speedMult * 0.85);
     return;
   }
   const distToBall = Math.hypot(ball.x - e.x, ball.y - e.y);
   const ballSpeed = Math.hypot(ball.vx, ball.vy);
-  const hasBall = distToBall < e.radius + ball.radius + 18 && ballSpeed < 15;
+  const hasBall = distToBall < e.radius + ball.radius + 18 && ballSpeed < (e.team === 'rival' ? 260 : 15);
   const oppGoalX = e.team === 'you' ? W - 30 : 30;
   if (hasBall) {
     // step right onto the ball first; stopping short left it sitting there forever
     if (distToBall > e.radius + ball.radius + 2) { moveToward(e, ball.x, ball.y, baseSpeed); return; }
     const aimY = H/2 + (e.y < H/2 ? -1 : 1) * (GOAL_HALF * 0.5);
-    moveToward(e, oppGoalX, aimY, baseSpeed * 1.05);
+    moveToward(e, oppGoalX, aimY, baseSpeed * 0.9);
     const mine = match.entities.some(p => p.team === e.team && p.controlledBy &&
       Math.hypot(p.x - ball.x, p.y - ball.y) < 60);
-    if (!mine && Math.abs(e.x - oppGoalX) < 280 && e.shootCooldown <= 0) {
-      aiShoot(e); e.shootCooldown = 2.5;
+    if (!mine && e.shootCooldown <= 0) {
+      if (Math.abs(e.x - oppGoalX) < 240) { aiShoot(e); e.shootCooldown = 2; }
+      else if (aiPass(e)) e.shootCooldown = 1.2;
     }
     return;
   }
@@ -1979,13 +2062,17 @@ function updateAIPlayer(e, dt) {
   if (chase) {
     const lead = Math.min(0.4, distToBall / 400);
     target = { x: ball.x + ball.vx * lead, y: ball.y + ball.vy * lead };
+  } else if (findSupporter(ball) === e) {
+    // one helper: ahead of the ball to take a pass, or back to cover when it is near his own goal
+    target = ball.x > W * 0.6 ? { x: (ball.x + W - 30) / 2, y: (ball.y + H/2) / 2 }
+      : { x: clamp(ball.x - 130, 60, W - 40), y: clamp(ball.y + (ball.y < H/2 ? 110 : -110), 40, H - 40) };
   } else target = getFormationTarget(e, ball);
   moveToward(e, target.x, target.y, baseSpeed);
 }
 function aiShoot(e) {
   const ball = match.ball;
   const oppGoalX = e.team === 'you' ? W : 0;
-  const targetY = H/2 + (Math.random() - 0.5) * GOAL_HALF * 1.4;
+  const targetY = H/2 + (Math.random() - 0.5) * GOAL_HALF * 1.7;
   const dx = oppGoalX - ball.x, dy = targetY - ball.y;
   const d = Math.hypot(dx, dy) || 1;
   ball.vx = (dx / d) * SHOT_SPEED; ball.vy = (dy / d) * SHOT_SPEED;
@@ -2002,16 +2089,16 @@ function scoreGoal(team) {
   overlay.className = ''; void overlay.offsetWidth;
   overlay.classList.add('show', team);
   setTimeout(() => {
-    resetBall();
+    resetBall(true);
     match.goalPaused = false;
     lastFrame = performance.now();
   }, 1500);
 }
-function resetBall() {
+function resetBall(keepPlaces) {
   match.ball.x = W/2; match.ball.y = H/2;
   match.ball.vx = 0; match.ball.vy = 0;
   match.entities.forEach(e => {
-    e.x = e.homeX; e.y = e.homeY;
+    if (!keepPlaces) { e.x = e.homeX; e.y = e.homeY; }
     e.vx = 0; e.vy = 0; e.shootCooldown = 0;
   });
   resetAimForKickoff();
@@ -2209,7 +2296,7 @@ function guestSendInput() {
   const mv = p2 ? getP1MoveVector(p2) : { x: 0, y: 0 };
   netSend({
     type: 'input', dx: mv.x, dy: mv.y,
-    sprint: sprintHeld || !!keys['g'] || !!keys['shift'],
+    sprint: sprintHeld || !!keys['g'] || !!keys['w'] || !!keys['shift'],
     ax: aim.x, ay: aim.y, aimUsed: aim.used
   });
 }
@@ -2280,11 +2367,14 @@ window.addEventListener('keydown', e => {
     else if (k === 'm' && !e.repeat) { e.preventDefault(); switchPlayer('p2'); }
     else if (k === 'e' && !e.repeat) { e.preventDefault(); ballPlayer('p1'); }
     else if (k === 'n' && !e.repeat) { e.preventDefault(); ballPlayer('p2'); }
+    else if (k === 't' && !e.repeat) { e.preventDefault(); keeperPlayer('p1'); }
+    else if (k === 'u' && !e.repeat) { e.preventDefault(); keeperPlayer('p2'); }
   } else {
     if (k === 's') { e.preventDefault(); localShoot(); }
     else if (k === 'p') { e.preventDefault(); localPass(); }
     else if (k === 'q' && !e.repeat) { e.preventDefault(); localSwitch(); }
     else if (k === 'e' && !e.repeat) { e.preventDefault(); localBall(); }
+    else if (k === 't' && !e.repeat) { e.preventDefault(); localKeeper(); }
   }
 });
 window.addEventListener('keyup', e => {
@@ -2336,6 +2426,23 @@ function placeForKick(player, dirX, dirY) {
   match.ball.x = player.x + dirX * gap; match.ball.y = player.y + dirY * gap;
 }
 
+function holdBall(controllerId, pressed) {
+  if (!pressed) return;
+  const player = getEntityByController(controllerId);
+  const ball = match.ball;
+  if (!player || performance.now() - (player.kickedAt || -1000) < 500) return;   // let your own kick go
+  if (Math.hypot(ball.x - player.x, ball.y - player.y) > player.radius + ball.radius + 42) return;
+  // in front of you: the way you are running, otherwise the way you are aiming
+  const moving = Math.hypot(player.vx, player.vy) > 1;
+  const fx = moving ? player.vx : (controllerId === 'p1' ? aim.x : (player.team === 'you' ? 1 : -1));
+  const fy = moving ? player.vy : (controllerId === 'p1' ? aim.y : 0);
+  const len = Math.hypot(fx, fy) || 1, gap = player.radius + ball.radius + 2;
+  ball.x = player.x + fx / len * gap;
+  ball.y = clamp(player.y + fy / len * gap, ball.radius, H - ball.radius);
+  if (ball.y <= GOAL_TOP || ball.y >= GOAL_BOTTOM) ball.x = clamp(ball.x, ball.radius, W - ball.radius);
+  ball.vx = player.vx; ball.vy = player.vy;
+}
+
 function shootFor(controllerId, customAim) {
   if (!match || match.goalPaused) return;
   const player = getEntityByController(controllerId);
@@ -2354,6 +2461,7 @@ function shootFor(controllerId, customAim) {
       dirX = tdx / td; dirY = tdy / td;
     }
     placeForKick(player, dirX, dirY);
+    player.kickedAt = performance.now();
     ball.vx = dirX * SHOT_SPEED;
     ball.vy = dirY * SHOT_SPEED;
     if (player.team === 'you') match.stats.youShots++; else match.stats.rivalShots++;
@@ -2370,6 +2478,7 @@ function passFor(controllerId, customAim) {
 
   if (customAim && (customAim.x || customAim.y)) {
     placeForKick(player, customAim.x, customAim.y);
+    player.kickedAt = performance.now();
     ball.vx = customAim.x * PASS_SPEED;
     ball.vy = customAim.y * PASS_SPEED;
     return;
@@ -2388,12 +2497,14 @@ function passFor(controllerId, customAim) {
   if (!best) return;
   const pdx = best.x - ball.x, pdy = best.y - ball.y;
   const pd = Math.hypot(pdx, pdy) || 1;
+  player.kickedAt = performance.now();
   const speed = Math.min(PASS_SPEED, 220 + pd * 1.1);
   ball.vx = (pdx / pd) * speed; ball.vy = (pdy / pd) * speed;
 }
 
 const btnShoot = document.getElementById('btn-shoot');
 const btnPass = document.getElementById('btn-pass');
+document.getElementById('btn-gk').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); localKeeper(); });
 document.getElementById('btn-ball').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); localBall(); });
 document.getElementById('btn-switch').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); localSwitch(); });
 btnShoot.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); localShoot(); });
