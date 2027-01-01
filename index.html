@@ -2102,8 +2102,17 @@ function updateAIPlayer(e, dt) {
   const speedMult = e.team === 'you' ? match.youMult : match.rivalMult;
   const baseSpeed = AI_SPEED * speedMult;
   e.shootCooldown = Math.max(0, e.shootCooldown - dt);
-  // a human team's players and keeper move only when a human moves them
-  if (e.team === 'you' || match.mode === 'online-host') { e.vx = 0; e.vy = 0; return; }
+  // human teams: the others move into position by themselves, but never take the ball or shoot for you
+  if (e.team === 'you' || match.mode === 'online-host') {
+    const t = e.role === 'keeper'
+      ? { x: e.team === 'you' ? 22 : W - 22, y: clamp(ball.y, GOAL_TOP + 18, GOAL_BOTTOM - 18) }
+      : getFormationTarget(e, ball);
+    // stand still once there, and stay off the ball so your player can have it
+    const near = Math.hypot(ball.x - e.x, ball.y - e.y) < 50 && e.role !== 'keeper';
+    if (near || Math.hypot(t.x - e.x, t.y - e.y) < 8) { e.vx = 0; e.vy = 0; return; }
+    moveToward(e, t.x, t.y, (e.role === 'keeper' ? KEEPER_SPEED * 0.85 : 140) * speedMult);
+    return;
+  }
   if (e.role === 'keeper') {
     const goalX = W - 22;
     const targetY = clamp(ball.y, GOAL_TOP + 18, GOAL_BOTTOM - 18);
