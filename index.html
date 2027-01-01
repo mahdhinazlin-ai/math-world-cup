@@ -427,6 +427,24 @@
   @media (hover: none) and (pointer: coarse) {
     #btn-gk { left: auto; right: 56px; bottom: 232px; }
   }
+  /* Phone layout: MOVE + PASS + BALL bottom-left; AIM + SHOOT bottom-right; SWITCH + KEEPER above AIM */
+  @media (hover: none) and (pointer: coarse) {
+    #btn-pass { left: 136px; right: auto; bottom: 20px; }
+    #btn-ball { left: 136px; right: auto; bottom: 102px; }
+    #btn-sprint, #btn-sprint.active { left: 30px; right: auto; bottom: 156px; }
+    #btn-shoot { left: auto; right: 136px; bottom: 20px; }
+    #btn-switch { left: auto; right: 14px; bottom: 156px; }
+    #btn-gk { left: auto; right: 96px; bottom: 156px; }
+  }
+  /* upright phones are too narrow for one bottom row, so the buttons sit just above the circles */
+  @media (hover: none) and (pointer: coarse) and (max-width: 560px) {
+    #btn-pass { left: 12px; bottom: 150px; }
+    #btn-ball { left: 88px; bottom: 150px; }
+    #btn-sprint, #btn-sprint.active { left: 12px; bottom: 234px; }
+    #btn-shoot { right: 12px; bottom: 150px; }
+    #btn-switch { right: 12px; bottom: 250px; }
+    #btn-gk { right: 92px; bottom: 250px; }
+  }
 </style>
 </head>
 <body>
@@ -1607,7 +1625,7 @@ function startMatch(mode, youTeamName, rivalTeamName) {
   } else {
     hintEl.innerHTML = `<b>Right:</b> MOVE · AIM &nbsp;|&nbsp; <b>Left:</b> <b>SPRINT</b> (hold) · tap <b>SHOOT</b> / <b>PASS</b> / <b>SWITCH</b> (Q) / <b>BALL</b> (E)`;
     if (matchMedia('(hover: none) and (pointer: coarse)').matches) {
-      hintEl.innerHTML = `<b>Left:</b> MOVE · <b>SPRINT</b> · SHOOT · PASS &nbsp;|&nbsp; <b>Right:</b> AIM · SWITCH · BALL`;
+      hintEl.innerHTML = `<b>Left:</b> MOVE · PASS · BALL · <b>SPRINT</b> &nbsp;|&nbsp; <b>Right:</b> AIM · SHOOT · SWITCH · KEEPER`;
     }
   }
 
