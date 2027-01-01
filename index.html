@@ -3,7 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>⚽ Math Football — Sprint + Aim</title>
+<title>Math World Cup — Math Football Game</title>
+<meta name="description" content="Math World Cup is a free online football game. Answer 5 math questions, choose your team and play the match on your phone or computer.">
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <style>
@@ -445,6 +446,34 @@
     #btn-switch { right: 12px; bottom: 250px; }
     #btn-gk { right: 92px; bottom: 250px; }
   }
+  /* MOVE as keyboard arrow keys */
+  #joystick, #joystick:active { width: 138px; height: 96px; background: none; border: 0; border-radius: 0; box-shadow: none;
+    display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: 1fr 1fr; align-items: stretch; justify-items: stretch; gap: 4px; left: 8px; right: auto; }
+  #joy-knob { display: none; }
+  .dkey { display: flex; align-items: center; justify-content: center; background: rgba(20,20,20,.85); color: #fff;
+    border: 2px solid #ccc; border-radius: 8px; font-size: 1.1rem; box-shadow: 0 3px 0 #000; user-select: none; touch-action: none; }
+  .dkey:nth-of-type(1) { grid-column: 2; grid-row: 1; }
+  .dkey:nth-of-type(2) { grid-column: 1; grid-row: 2; }
+  .dkey:nth-of-type(3) { grid-column: 2; grid-row: 2; }
+  .dkey:nth-of-type(4) { grid-column: 3; grid-row: 2; }
+  .dkey.active { background: #1e88e5; transform: translateY(2px); box-shadow: none; }
+  /* PC layout keeps MOVE on the right */
+  @media (hover: hover), (pointer: fine) { #joystick, #joystick:active { left: auto; right: 16px; } }
+  #btn-place {
+    left: 14px; right: auto; bottom: 294px; width: 64px; height: 64px;
+    background: #6d4c41; color: #fff; font-size: .65rem; box-shadow: 0 4px 0 #3e2723; border: 2px solid #fff;
+  }
+  #btn-place:active { transform: translateY(3px); }
+  @media (hover: none) and (pointer: coarse) {
+    #btn-pass { left: 154px; }
+    #btn-ball { left: 154px; }
+    #btn-place { left: 120px; bottom: 188px; width: 58px; height: 58px; }
+  }
+  @media (hover: none) and (pointer: coarse) and (max-width: 560px) {
+    #btn-pass { left: 12px; }
+    #btn-ball { left: 88px; }
+    #btn-place { left: 12px; bottom: 318px; }
+  }
 </style>
 </head>
 <body>
@@ -549,7 +578,7 @@
       <button id="btn-end">END</button>
 
       <!-- Left MOVE -->
-      <div id="joystick"><div id="joy-knob"></div></div>
+      <div id="joystick"><div id="joy-knob"></div><span class="dkey" data-x="0" data-y="-1">▲</span><span class="dkey" data-x="-1" data-y="0">◀</span><span class="dkey" data-x="0" data-y="1">▼</span><span class="dkey" data-x="1" data-y="0">▶</span></div>
 
       <!-- Right AIM -->
       <div id="aim-pad">
@@ -564,6 +593,7 @@
       <button id="btn-switch" class="touch-btn">SWITCH</button>
       <button id="btn-ball" class="touch-btn">BALL</button>
       <button id="btn-gk" class="touch-btn">KEEPER</button>
+      <button id="btn-place" class="touch-btn">PLACE</button>
 
       <div id="goal-overlay"></div>
       <div id="break-overlay"></div>
@@ -844,23 +874,37 @@ function updateJoy(e) {
   const m = Math.hypot(joy.x, joy.y);
   if (m > 1) { joy.x /= m; joy.y /= m; }
 }
+/* arrow keys: one finger per key, slide between keys, two keys together for diagonals */
+const dpadTouches = new Map();
+function keyUnder(e) {
+  const el = document.elementFromPoint(e.clientX, e.clientY);
+  return el && el.classList.contains('dkey') && joystickEl.contains(el) ? el : null;
+}
+function applyDpad() {
+  let x = 0, y = 0;
+  const held = new Set(dpadTouches.values());
+  joystickEl.querySelectorAll('.dkey').forEach(k => {
+    k.classList.toggle('active', held.has(k));
+    if (held.has(k)) { x += Number(k.dataset.x); y += Number(k.dataset.y); }
+  });
+  const len = Math.hypot(x, y) || 1;
+  joy.active = dpadTouches.size > 0; joy.x = x / len; joy.y = y / len;
+}
 joystickEl.addEventListener('pointerdown', e => {
   e.preventDefault(); e.stopPropagation();
-  joy.active = true; joy.id = e.pointerId;
   joystickEl.setPointerCapture(e.pointerId);
-  updateJoy(e);
+  dpadTouches.set(e.pointerId, keyUnder(e)); applyDpad();
 });
 joystickEl.addEventListener('pointermove', e => {
-  if (!joy.active || e.pointerId !== joy.id) return;
-  updateJoy(e);
+  if (!dpadTouches.has(e.pointerId)) return;
+  dpadTouches.set(e.pointerId, keyUnder(e)); applyDpad();
 });
 function endJoy(e) {
-  if (e.pointerId !== joy.id) return;
-  joy.active = false; joy.x = 0; joy.y = 0; joy.id = null;
-  joyKnob.style.transform = 'translate(0,0)';
+  if (dpadTouches.delete(e.pointerId)) applyDpad();
 }
 joystickEl.addEventListener('pointerup', endJoy);
 joystickEl.addEventListener('pointercancel', endJoy);
+window.addEventListener('blur', () => { dpadTouches.clear(); applyDpad(); });
 
 /* ★ AIM circle ★ */
 function updateAim(e) {
@@ -1053,6 +1097,7 @@ function handleRemoteMessage(msg) {
     else if (msg.action === 'switch') switchPlayer('p2');
     else if (msg.action === 'ball') ballPlayer('p2');
     else if (msg.action === 'gk') keeperPlayer('p2');
+    else if (msg.action === 'place') placePlayers();
     return;
   }
   if (msg.type === 'state' && gameMode === 'online-guest') {
@@ -1621,11 +1666,11 @@ function startMatch(mode, youTeamName, rivalTeamName) {
 
   const hintEl = document.getElementById('hint');
   if (mode === 'local-2p') {
-    hintEl.innerHTML = `<b>P1:</b> F/B/R/L or Arrows · S · P · G · Q switch · E ball · T keeper &nbsp;|&nbsp; <b>P2:</b> I/K/J/O · . · , · / · M switch · N ball · U keeper &nbsp;|&nbsp; <b>Phone:</b> MOVE · AIM · <b>SPRINT</b> · SHOOT / PASS`;
+    hintEl.innerHTML = `<b>P1:</b> F/B/R/L or Arrows · S · P · G · Q switch · E ball · T keeper · H place &nbsp;|&nbsp; <b>P2:</b> I/K/J/O · . · , · / · M switch · N ball · U keeper &nbsp;|&nbsp; <b>Phone:</b> MOVE · AIM · <b>SPRINT</b> · SHOOT / PASS`;
   } else {
     hintEl.innerHTML = `<b>Right:</b> MOVE · AIM &nbsp;|&nbsp; <b>Left:</b> <b>SPRINT</b> (hold) · tap <b>SHOOT</b> / <b>PASS</b> / <b>SWITCH</b> (Q) / <b>BALL</b> (E)`;
     if (matchMedia('(hover: none) and (pointer: coarse)').matches) {
-      hintEl.innerHTML = `<b>Left:</b> MOVE · PASS · BALL · <b>SPRINT</b> &nbsp;|&nbsp; <b>Right:</b> AIM · SHOOT · SWITCH · KEEPER`;
+      hintEl.innerHTML = `<b>Left:</b> MOVE · PASS · BALL · PLACE · <b>SPRINT</b> &nbsp;|&nbsp; <b>Right:</b> AIM · SHOOT · SWITCH · KEEPER`;
     }
   }
 
@@ -1755,6 +1800,16 @@ function localKeeper() {
   if (gameMode === 'online-guest') netSend({ type: 'action', action: 'gk' });
   else keeperPlayer('p1');
 }
+function placePlayers() {
+  if (!match || !match.running || match.goalPaused) return;
+  match.entities.forEach(e => { e.x = e.homeX; e.y = e.homeY; e.vx = 0; e.vy = 0; });
+  match.holder = null;
+  autoAssignControllers(true);
+}
+function localPlace() {
+  if (gameMode === 'online-guest') netSend({ type: 'action', action: 'place' });
+  else placePlayers();
+}
 function localSwitch() {
   if (gameMode === 'online-guest') netSend({ type: 'action', action: 'switch' });
   else switchPlayer('p1');
@@ -1858,8 +1913,7 @@ function getP1MoveVector(player) {
 function update(dt) {
   const ball = match.ball;
   if (match.mode !== 'online-guest') autoAssignControllers();
-  const joyMag = joy.active ? Math.hypot(joy.x, joy.y) : 0;
-  const sprintP1 = sprintHeld || !!keys['g'] || !!keys['w'] || !!keys['shift'] || joyMag > 0.92;
+  const sprintP1 = sprintHeld || !!keys['g'] || !!keys['w'] || !!keys['shift'];   // arrow keys do not auto-sprint
 
   const p1 = match.entities.find(e => e.controlledBy === 'p1');
   if (p1) {
@@ -2389,12 +2443,14 @@ window.addEventListener('keydown', e => {
     else if (k === 'n' && !e.repeat) { e.preventDefault(); ballPlayer('p2'); }
     else if (k === 't' && !e.repeat) { e.preventDefault(); keeperPlayer('p1'); }
     else if (k === 'u' && !e.repeat) { e.preventDefault(); keeperPlayer('p2'); }
+    else if (k === 'h' && !e.repeat) { e.preventDefault(); placePlayers(); }
   } else {
     if (k === 's') { e.preventDefault(); localShoot(); }
     else if (k === 'p') { e.preventDefault(); localPass(); }
     else if (k === 'q' && !e.repeat) { e.preventDefault(); localSwitch(); }
     else if (k === 'e' && !e.repeat) { e.preventDefault(); localBall(); }
     else if (k === 't' && !e.repeat) { e.preventDefault(); localKeeper(); }
+    else if (k === 'h' && !e.repeat) { e.preventDefault(); localPlace(); }
   }
 });
 window.addEventListener('keyup', e => {
@@ -2556,6 +2612,7 @@ function passFor(controllerId, customAim) {
 
 const btnShoot = document.getElementById('btn-shoot');
 const btnPass = document.getElementById('btn-pass');
+document.getElementById('btn-place').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); localPlace(); });
 document.getElementById('btn-gk').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); localKeeper(); });
 document.getElementById('btn-ball').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); localBall(); });
 document.getElementById('btn-switch').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); localSwitch(); });
